@@ -26,13 +26,21 @@ Hedef: evi gezen, dinleyen, bakan ve bir terslikte telefona haber veren robot.
 4. Sabit sensörler: su, ocak sıcaklığı
 5. Şarj istasyonu ve kendi kendine dönme
 6. Tepede dönen kamera (sağ-sol ve yukarı-aşağı, 2 servo): robot durduğu yerde etrafa bakar
-7. Evi tanıma, "mutfağa git bak"
+7. İşe yarayan kollar: yerden küçük oyuncak alıp sepete koyma
+8. Evi tanıma, "mutfağa git bak"
 
 ## Tasarıma etkisi
 
-Sürekli nöbet için şarj istasyonu gerekir. v0.2'deki çıplak LiPo gözetimsiz şarja uygun değildir;
-5. adımdan önce batarya kimyası, koruma devresi ve şarj düzeni yeniden seçilecek.
+Batarya LiFePO4 olarak değiştirildi, istasyon için Roborock hedefleniyor: bkz. guc-ve-sarj.md.
 
 Dönen kamera için v0.2'de parça değişmez: kaputun arkasındaki 40 x 14 mm aralıklı 4 vida deliğine
 bir direk takılır. Direk telefonun üstünden bakacak boyda ve hafif olmalı; ağırlık yukarı çıktıkça
 devrilme payı azalır, yeniden hesaplanacak.
+
+## Oyuncak toplama için kol koşulları
+
+- Hedef: en çok 50 g, 40 mm'ye kadar oyuncak.
+- Kol yere ulaşmalı: omuz ~106 mm yüksekte, omuzdan parmak ucuna en az ~130 mm.
+- Tutan parmak için ayrı servo; açıklık en az 50 mm.
+- Gövdede küçük bir sepet.
+- Parmak kuvveti sınırlı, uçlar yumuşak olacak. Yanında bebek varken kollar çalışmayacak.
