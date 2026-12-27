@@ -32,8 +32,9 @@ sleep 1; shot face
 tap "Drive test"; shot drive; alive; tap "Close"
 tap "Settings"; shot settings; alive
 tap "Türkçe"; shot turkish; alive
-adb shell input swipe 900 700 900 200 300; sleep 1
-tap "Kapat" || true
+adb shell input tap 1725 312; sleep 4; shot watch; alive            # keep watch: starts the listening service
+adb shell dumpsys activity services $APP | grep -q WatchService || { echo "the watch service is not running"; exit 1; }
+tap "Kapat"
 adb shell input tap 900 500; sleep 6; shot talk; alive
 if adb logcat -d -s AndroidRuntime:E | grep -q FATAL; then adb logcat -d -s AndroidRuntime:E; exit 1; fi
 echo "no crash"

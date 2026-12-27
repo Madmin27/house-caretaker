@@ -1,0 +1,46 @@
+# Bluetooth messages
+
+The board is a Bluetooth LE peripheral named `House Caretaker`. One phone at a time. Numbers are little-endian.
+The same definitions are in `firmware/lib/core/protocol.h` and `android/.../link/Protocol.kt`.
+
+| | UUID | Access |
+|---|---|---|
+| Service | `7a1e0001-5c3b-4e0a-9d42-6f1c8b2d9e10` | |
+| Command | `7a1e0002-…` | write, only after pairing |
+| State | `7a1e0003-…` | read and notify (10 per second), only after pairing |
+
+**Pairing:** each board makes its own six-digit code at the first start and prints it on the USB serial port (115200 baud).
+Holding the BOOT button for five seconds forgets all phones and makes a new code.
+
+## Commands (phone to board)
+
+Every command is `op, seq, data…`. The board reports the last `seq` it has accepted. Malformed commands are ignored.
+
+| Op | Name | Data | Notes |
+|---|---|---|---|
+| 1 | Drive | `i16` mm/s, `i16` mrad/s (left is positive) | Repeat at least every 0.5 s, or the robot stops |
+| 2 | Stop | | |
+| 3 | Head | `i8` degrees, up is positive | Limited to -10…+30 |
+| 4 | Light | `u8` mode (0 automatic, 1 solid, 2 breathe, 3 alarm), `u8` r, g, b | |
+| 5 | Move | `i16` mm, `i16` tenths of a degree | Exactly one of them not zero; at most 1000 mm, -300 mm or 180° |
+| 6 | Clear fault | | |
+
+## State (board to phone), 20 bytes
+
+| Byte | Type | Meaning |
+|---|---|---|
+| 0 | u8 | Protocol version, 1 |
+| 1 | u8 | Last accepted `seq` |
+| 2 | u16 | Flags, below |
+| 4 | u16 | Battery, mV (0 = not measured) |
+| 6 | u8 | Battery, % (rough) |
+| 7 | i8 | Head, degrees |
+| 8 | u16 | Distance ahead, mm (8190 or more = clear, 65535 = no reading) |
+| 10, 12 | u16 | Left and right floor sensor, mm |
+| 14 | i16 | Speed, mm/s |
+| 16 | i16 | Turning, mrad/s |
+| 18 | u8 | Move: 0 idle, 1 running, 2 done, 3 aborted |
+| 19 | u8 | Fault: 0 none, 1 wheel stuck, 2 encoder wrong, 3 tipped over |
+
+Flags, from bit 0: obstacle stop, obstacle slow, drop ahead, sensor fault, battery low, battery empty, charging, driving,
+reverse limit, drive command timed out, IMU present, battery not measured.

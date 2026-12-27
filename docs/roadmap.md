@@ -20,6 +20,8 @@ Goal: a robot that moves around the house, listens, looks, and alerts your phone
 
 ## Order of work
 
+Steps 1 to 3 are written but not yet tried on a real robot.
+
 1. A robot that drives and talks: body, firmware, app (English and Turkish)
 2. Stopping at obstacles and stairs
 3. Recognising a crying baby and alarm sounds, with phone notifications
