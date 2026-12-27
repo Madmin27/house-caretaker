@@ -1,0 +1,255 @@
+// All decisions of the board, without any hardware access, so they can be tested on a computer.
+// Units: metres, seconds, radians, volts, unless the name says otherwise.
+#pragma once
+#include <algorithm>
+#include <cmath>
+#include "protocol.h"
+
+namespace hc {
+
+struct Config {
+    // geometry, from hardware/v0.3/body.py
+    float wheelRadius = 0.040f, track = 0.172f;
+    float countsPerRev = 11.f * 4.f * 46.8f;      // encoder pulses x quadrature x gear ratio
+    // speed limits
+    float maxSpeed = 0.25f, maxTurn = 2.0f, creepSpeed = 0.06f, reverseSpeed = 0.10f;
+    float accel = 0.5f, brake = 1.5f, turnAccel = 6.f, turnBrake = 15.f;
+    float reverseBudget = 0.30f;                  // there is no sensor at the back
+    // sensors
+    uint16_t obstacleStopMm = 150, obstacleGoMm = 180, obstacleSlowMm = 400;
+    uint16_t cliffMm = 90;                        // floor is ~46 mm away along the sensor axis; calibrate
+    float sensorMaxAge = 0.20f, cliffClearTime = 0.30f;
+    float linkTimeout = 0.50f, tipDeg = 25.f;
+    // wheel controller, volts per m/s
+    float kff = 22.f, kp = 20.f, ki = 60.f, deadVolts = 0.8f, maxVolts = 12.f;
+    // battery (LiFePO4 4S)
+    float battWarn = 12.4f, battNoDrive = 11.6f, battOff = 10.8f, battPresent = 6.f, battOffTime = 10.f;
+    // head
+    float headMin = -10.f, headMax = 30.f, headRate = 60.f;
+};
+
+constexpr uint16_t RANGE_CLEAR = 8190;            // VL53L0X value for "nothing in range"
+struct Range { uint16_t mm{0xFFFF}; float age{1e9f}; };
+
+struct Inputs {
+    float dt{0.02f};
+    int32_t countsLeft{0}, countsRight{0};        // since the last step, forward positive
+    Range front, cliffLeft, cliffRight;
+    float battery{0.f};                           // volts at the pack
+    bool charging{false}, linked{false};
+    bool imu{false};
+    float tiltDeg{0.f};                           // angle between the robot and straight up
+};
+
+struct Outputs {
+    float left{0.f}, right{0.f};                  // motor duty, -1..1
+    float headDeg{0.f};
+    bool powerOff{false};
+};
+
+inline float clampf(float v, float lo, float hi) { return std::min(hi, std::max(lo, v)); }
+inline float approach(float v, float target, float step) { return v < target ? std::min(target, v + step) : std::max(target, v - step); }
+
+// Difference of a hardware counter that restarts from zero at +/-32767.
+inline int32_t counterDelta(int16_t now, int16_t last) {
+    int32_t d = int32_t(now) - last;
+    if (d > 16383) d -= 32767;
+    if (d < -16383) d += 32767;
+    return d;
+}
+
+// Rough charge estimate. The LiFePO4 curve is flat, so expect +/-15 points in the middle.
+inline uint8_t batteryPercent(float v) {
+    static const float V[] = {10.8f, 11.8f, 12.4f, 12.8f, 13.0f, 13.1f, 13.2f, 13.4f};
+    static const float P[] = {0.f, 6.f, 12.f, 25.f, 45.f, 65.f, 85.f, 100.f};
+    if (v <= V[0]) return 0;
+    for (int i = 1; i < 8; i++)
+        if (v < V[i]) return uint8_t(P[i - 1] + (P[i] - P[i - 1]) * (v - V[i - 1]) / (V[i] - V[i - 1]));
+    return 100;
+}
+
+class Wheel {
+public:
+    float speed{0.f};
+    // Returns the motor voltage. `fault` is set when the wheel is blocked or the encoder contradicts the motor.
+    float step(const Config& c, float target, float measured, float dt, Fault& fault) {
+        speed += (measured - speed) * std::min(1.f, dt / 0.04f);
+        if (std::fabs(target) < 1e-3f) { integral_ = 0; stall_ = wrong_ = 0; return 0.f; }
+        const float e = target - speed;
+        const float base = c.kff * target + std::copysign(c.deadVolts, target) + c.kp * e;
+        const float next = integral_ + c.ki * e * dt;
+        float u = base + next;
+        if (std::fabs(u) <= c.maxVolts) integral_ = next;           // anti-windup
+        u = clampf(base + integral_, -c.maxVolts, c.maxVolts);
+        stall_ = (std::fabs(u) > 4.f && std::fabs(speed) < 0.010f) ? stall_ + dt : 0.f;
+        wrong_ = (std::fabs(u) > 3.f && speed * u < 0 && std::fabs(speed) > 0.05f) ? wrong_ + dt : 0.f;
+        if (stall_ > 0.6f) fault = Fault::Stall;
+        if (wrong_ > 0.25f) fault = Fault::Encoder;                 // e.g. swapped encoder wires: would run away
+        return u;
+    }
+    void reset() { integral_ = stall_ = wrong_ = 0; }
+private:
+    float integral_{0.f}, stall_{0.f}, wrong_{0.f};
+};
+
+class Robot {
+public:
+    explicit Robot(Config c = {}) : cfg(c), reverseLeft_(c.reverseBudget) {}
+    Config cfg;
+    State state;
+    LightMode light{LightMode::Auto};
+    uint8_t r{0}, g{0}, b{0};
+
+    void command(const Command& k) {
+        state.seq = k.seq;
+        switch (k.op) {
+            case Op::Drive:
+                if (state.move == MoveState::Running) state.move = MoveState::Aborted;
+                wantV_ = k.a / 1000.f; wantW_ = k.b / 1000.f; driveAge_ = 0; break;
+            case Op::Stop: stop(); break;
+            case Op::Head: headTarget_ = clampf(k.a, cfg.headMin, cfg.headMax); break;
+            case Op::Light: light = k.light; r = k.r; g = k.g; b = k.bl; break;
+            case Op::ClearFault: state.fault = Fault::None; left_.reset(); right_.reset(); break;
+            case Op::Move: startMove(k.a / 1000.f, k.b / 10.f * float(M_PI) / 180.f); break;
+        }
+    }
+
+    Outputs step(const Inputs& in) {
+        const float dt = clampf(in.dt, 0.001f, 0.1f);
+        uint16_t flags = 0;
+
+        // --- odometry
+        const float perCount = 2.f * float(M_PI) * cfg.wheelRadius / cfg.countsPerRev;
+        const float dl = in.countsLeft * perCount, dr = in.countsRight * perCount;
+        const float ds = (dl + dr) / 2.f, da = (dr - dl) / cfg.track;
+        reverseLeft_ = clampf(reverseLeft_ + ds, 0.f, cfg.reverseBudget);
+
+        // --- battery
+        if (in.battery > cfg.battPresent) {
+            volts_ = volts_ == 0.f ? in.battery : volts_ + (in.battery - volts_) * std::min(1.f, dt / 1.f);
+            if (volts_ < cfg.battWarn) flags |= BatteryLow;
+            if (volts_ < cfg.battNoDrive) empty_ = true;
+            if (volts_ > cfg.battNoDrive + 0.6f) empty_ = false;
+            offTime_ = (volts_ < cfg.battOff && !in.charging) ? offTime_ + dt : 0.f;
+        } else { volts_ = 0.f; offTime_ = 0.f; empty_ = true; flags |= BatteryUnknown; }
+        if (empty_) flags |= BatteryEmpty;
+
+        // --- what the phone wants
+        driveAge_ += dt;
+        if (!in.linked && linkedBefore_) stop();                    // the phone went away
+        linkedBefore_ = in.linked;
+        float v = 0.f, w = 0.f;
+        if (state.move == MoveState::Running) runMove(ds, da, dt, v, w);
+        else if (driveAge_ <= cfg.linkTimeout) { v = wantV_; w = wantW_; }
+        else if (wantV_ != 0.f || wantW_ != 0.f) flags |= LinkTimeout;
+        v = clampf(v, -cfg.maxSpeed, cfg.maxSpeed); w = clampf(w, -cfg.maxTurn, cfg.maxTurn);
+
+        // --- what the board allows. Nothing here depends on the phone.
+        const bool wanted = v != 0.f || w != 0.f;
+        const bool stale = !fresh(in.front) || !fresh(in.cliffLeft) || !fresh(in.cliffRight);
+        if (stale) flags |= SensorFault;
+        const bool edge = isCliff(in.cliffLeft) || isCliff(in.cliffRight);
+        cliffHold_ = edge ? cfg.cliffClearTime : std::max(0.f, cliffHold_ - dt);
+        if (cliffHold_ > 0.f) flags |= Cliff;
+        if (fresh(in.front) && in.front.mm < cfg.obstacleStopMm) blocked_ = true;
+        if (fresh(in.front) && in.front.mm > cfg.obstacleGoMm) blocked_ = false;
+        if (blocked_) flags |= ObstacleStop;
+        if (v > 0.f) {
+            if (stale || cliffHold_ > 0.f || blocked_) { v = 0.f; }
+            else if (in.front.mm < cfg.obstacleSlowMm) {
+                const float k = float(in.front.mm - cfg.obstacleStopMm) / (cfg.obstacleSlowMm - cfg.obstacleStopMm);
+                const float limit = cfg.creepSpeed + (cfg.maxSpeed - cfg.creepSpeed) * clampf(k, 0.f, 1.f);
+                if (v > limit) { v = limit; flags |= ObstacleSlow; }
+            }
+        } else if (v < 0.f) {
+            const float room = std::sqrt(2.f * cfg.accel * std::max(0.f, reverseLeft_ - 0.005f));
+            v = -std::min({-v, cfg.reverseSpeed, room});
+            if (reverseLeft_ < 0.01f) { v = 0.f; flags |= ReverseLimit; }
+        }
+        if (in.imu) {
+            flags |= ImuPresent;
+            tipTime_ = in.tiltDeg > cfg.tipDeg ? tipTime_ + dt : 0.f;
+            if (tipTime_ > 0.15f) state.fault = Fault::Tipped;
+        }
+        if (in.charging) flags |= Charging;
+        const bool off = state.fault != Fault::None || empty_ || in.charging;
+        if (off) { v = w = 0.f; }
+
+        // --- smooth ramps; braking is always quicker than speeding up
+        const bool slower = std::fabs(v) < std::fabs(v_) || v * v_ < 0.f;
+        v_ = approach(v_, v, (slower ? cfg.brake : cfg.accel) * dt);
+        const bool slowerTurn = std::fabs(w) < std::fabs(w_) || w * w_ < 0.f;
+        w_ = approach(w_, w, (slowerTurn ? cfg.turnBrake : cfg.turnAccel) * dt);
+
+        if (state.move == MoveState::Running) {                      // give up when held back for too long
+            const bool held = off || (wanted && std::fabs(v_) < 0.005f && std::fabs(w_) < 0.05f);
+            heldTime_ = held ? heldTime_ + dt : 0.f;
+            if (heldTime_ > 1.0f) { state.move = MoveState::Aborted; }
+        }
+
+        // --- wheels
+        Outputs out;
+        Fault f = Fault::None;
+        const float ul = left_.step(cfg, v_ - w_ * cfg.track / 2.f, dl / dt, dt, f);
+        const float ur = right_.step(cfg, v_ + w_ * cfg.track / 2.f, dr / dt, dt, f);
+        if (f != Fault::None && state.fault == Fault::None) state.fault = f;
+        if (state.fault == Fault::None && !empty_ && !in.charging) {
+            const float supply = std::max(volts_, 10.f);
+            out.left = clampf(ul / supply, -1.f, 1.f); out.right = clampf(ur / supply, -1.f, 1.f);
+        } else { v_ = w_ = 0.f; left_.reset(); right_.reset(); }
+
+        // --- head
+        head_ = approach(head_, headTarget_, cfg.headRate * dt);
+        out.headDeg = head_;
+        out.powerOff = offTime_ > cfg.battOffTime;
+
+        // --- report
+        const float mv = (left_.speed + right_.speed) / 2.f, mw = (right_.speed - left_.speed) / cfg.track;
+        if (std::fabs(mv) > 0.01f || std::fabs(mw) > 0.1f) flags |= Driving;
+        state.flags = flags;
+        state.batteryMv = uint16_t(volts_ * 1000.f); state.batteryPct = volts_ == 0.f ? 0 : batteryPercent(volts_);
+        state.headDeg = int8_t(std::lround(head_));
+        state.frontMm = fresh(in.front) ? in.front.mm : 0xFFFF;
+        state.cliffLeftMm = fresh(in.cliffLeft) ? in.cliffLeft.mm : 0xFFFF;
+        state.cliffRightMm = fresh(in.cliffRight) ? in.cliffRight.mm : 0xFFFF;
+        state.speedMmS = int16_t(std::lround(mv * 1000.f)); state.turnMradS = int16_t(std::lround(mw * 1000.f));
+        return out;
+    }
+
+private:
+    bool fresh(const Range& q) const { return q.age <= cfg.sensorMaxAge && q.mm != 0xFFFF; }
+    // No echo from the floor counts as a drop: a very dark floor stops the robot, stairs never go unnoticed because of it.
+    bool isCliff(const Range& q) const { return fresh(q) && q.mm > cfg.cliffMm; }
+
+    void stop() {
+        wantV_ = wantW_ = 0.f;
+        if (state.move == MoveState::Running) state.move = MoveState::Aborted;
+    }
+    void startMove(float dist, float angle) {
+        wantV_ = wantW_ = 0.f;
+        const bool one = (dist != 0.f) != (angle != 0.f);
+        if (!one || std::fabs(dist) > 1.0f || std::fabs(angle) > 3.15f || dist < -cfg.reverseBudget) { state.move = MoveState::Aborted; return; }
+        turning_ = angle != 0.f; remaining_ = turning_ ? angle : dist;
+        moveTime_ = heldTime_ = 0.f;
+        moveLimit_ = 3.f + std::fabs(remaining_) / (turning_ ? 0.4f : 0.05f);
+        state.move = MoveState::Running;
+    }
+    void runMove(float ds, float da, float dt, float& v, float& w) {
+        remaining_ -= turning_ ? da : ds; moveTime_ += dt;
+        const float left = std::fabs(remaining_), tol = turning_ ? 0.02f : 0.004f;
+        if (left < tol) { state.move = MoveState::Done; return; }
+        if (moveTime_ > moveLimit_) { state.move = MoveState::Aborted; return; }
+        const float top = turning_ ? 1.2f : 0.18f, low = turning_ ? 0.25f : 0.03f, a = turning_ ? 2.f : 0.25f;
+        const float s = std::copysign(clampf(std::sqrt(2.f * a * left), low, top), remaining_);
+        (turning_ ? w : v) = s;
+    }
+
+    Wheel left_, right_;
+    float wantV_{0}, wantW_{0}, driveAge_{1e6f}, v_{0}, w_{0};
+    float reverseLeft_, volts_{0}, offTime_{0}, cliffHold_{0}, tipTime_{0};
+    bool empty_{false}, blocked_{false}, linkedBefore_{false}, turning_{false};
+    float remaining_{0}, moveTime_{0}, moveLimit_{0}, heldTime_{0};
+    float head_{0}, headTarget_{0};
+};
+
+}  // namespace hc

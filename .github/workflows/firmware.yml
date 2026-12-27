@@ -1,0 +1,47 @@
+name: Build firmware
+
+on:
+  push:
+    branches: [main]
+    paths: ["firmware/**", ".github/workflows/firmware.yml"]
+  pull_request:
+    paths: ["firmware/**", ".github/workflows/firmware.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: firmware-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  firmware:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test the decision code
+        working-directory: firmware
+        run: g++ -std=c++17 -Wall -Wextra -Werror -I lib/core test/test_core.cpp -o /tmp/test_core && /tmp/test_core
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: platformio-${{ hashFiles('firmware/platformio.ini') }}
+      - name: Build
+        working-directory: firmware
+        run: |
+          pip install "platformio==6.1.*"
+          pio run
+      - uses: actions/upload-artifact@v4
+        with:
+          name: robot-firmware
+          path: |
+            firmware/.pio/build/robot/firmware.bin
+            firmware/.pio/build/robot/bootloader.bin
+            firmware/.pio/build/robot/partitions.bin
+          if-no-files-found: error
+          retention-days: 30
