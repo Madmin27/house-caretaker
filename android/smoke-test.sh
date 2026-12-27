@@ -26,7 +26,9 @@ P
 shot() { adb exec-out screencap -p > "screens/$1.png"; }
 alive() { adb shell pidof $APP >/dev/null || { adb logcat -d -s AndroidRuntime:E; echo "the app has crashed"; exit 1; }; }
 
-sleep 8; shot face; alive
+sleep 8; alive
+(tap "GOT IT") || true          # Android explains full screen once
+sleep 1; shot face
 tap "Drive test"; shot drive; alive; tap "Close"
 tap "Settings"; shot settings; alive
 tap "Türkçe"; shot turkish; alive
