@@ -9,8 +9,11 @@ adb shell input keyevent KEYCODE_WAKEUP; adb shell wm dismiss-keyguard || true
 adb shell am start -W -n $APP/.ui.MainActivity
 
 tap() {   # tap the element with this text
-  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
-  adb shell cat /sdcard/ui.xml > ui.xml
+  for _ in 1 2 3 4 5 6 7 8; do             # the dump fails while the face is moving
+    adb shell uiautomator dump /sdcard/ui.xml 2>&1 | tail -1
+    adb shell cat /sdcard/ui.xml > ui.xml 2>/dev/null || true
+    grep -q "text=\"$1\"" ui.xml && break; sleep 1
+  done
   read -r X Y < <(python3 - "$1" <<'P'
 import re, sys
 for t, a, b, c, d in re.findall(r'text="([^"]*)".*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', open("ui.xml").read()):
