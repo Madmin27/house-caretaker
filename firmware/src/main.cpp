@@ -1,0 +1,263 @@
+// House Caretaker controller: hardware access only. Every decision is in lib/core/robot.h.
+#include <Adafruit_NeoPixel.h>
+#include <Arduino.h>
+#include <NimBLEDevice.h>
+#include <Preferences.h>
+#include <VL53L0X.h>
+#include <Wire.h>
+#include <driver/pcnt.h>
+#include <esp_sleep.h>
+#include <esp_task_wdt.h>
+
+#include "pins.h"
+#include "robot.h"
+
+using namespace hc;
+
+static Robot robot;
+static portMUX_TYPE lock = portMUX_INITIALIZER_UNLOCKED;
+
+// ------------------------------------------------------------------ motors and servo
+constexpr int PWM_HZ = 20000, PWM_BITS = 10, PWM_MAX = (1 << PWM_BITS) - 1;
+constexpr int SERVO_CHANNEL = 4, SERVO_BITS = 14;
+
+static void motorsBegin() {
+    const int pin[4] = {PIN_LEFT_IN1, PIN_LEFT_IN2, PIN_RIGHT_IN1, PIN_RIGHT_IN2};
+    for (int c = 0; c < 4; c++) { ledcSetup(c, PWM_HZ, PWM_BITS); ledcAttachPin(pin[c], c); ledcWrite(c, 0); }
+    ledcSetup(SERVO_CHANNEL, 50, SERVO_BITS);
+    ledcAttachPin(PIN_SERVO, SERVO_CHANNEL);
+}
+// DRV8871: both inputs high brakes, so the PWM alternates between driving and braking.
+static void motorWrite(int channel, float duty, bool reversed) {
+    if (reversed) duty = -duty;
+    const int low = PWM_MAX - int(fabsf(duty) * PWM_MAX), high = PWM_MAX + 1;      // PWM_MAX + 1 is constantly on
+    if (duty == 0.f) { ledcWrite(channel, high); ledcWrite(channel + 1, high); return; }
+    ledcWrite(channel, duty > 0 ? high : low);
+    ledcWrite(channel + 1, duty > 0 ? low : high);
+}
+static void motorsOff() { for (int c = 0; c < 4; c++) ledcWrite(c, 0); }
+static void servoWrite(float deg) {
+    const float us = constrain(SERVO_CENTRE_US + deg * SERVO_US_PER_DEG, 900.f, 2100.f);
+    ledcWrite(SERVO_CHANNEL, uint32_t(us / 20000.f * (1 << SERVO_BITS)));
+}
+
+// ------------------------------------------------------------------ encoders
+static void encoderBegin(pcnt_unit_t unit, int a, int b) {
+    pinMode(a, INPUT_PULLUP); pinMode(b, INPUT_PULLUP);
+    for (int i = 0; i < 2; i++) {                                   // count all four edges
+        pcnt_config_t c = {};
+        c.pulse_gpio_num = i ? b : a; c.ctrl_gpio_num = i ? a : b;
+        c.unit = unit; c.channel = i ? PCNT_CHANNEL_1 : PCNT_CHANNEL_0;
+        c.pos_mode = i ? PCNT_COUNT_INC : PCNT_COUNT_DEC; c.neg_mode = i ? PCNT_COUNT_DEC : PCNT_COUNT_INC;
+        c.lctrl_mode = PCNT_MODE_REVERSE; c.hctrl_mode = PCNT_MODE_KEEP;
+        c.counter_h_lim = 32767; c.counter_l_lim = -32767;
+        pcnt_unit_config(&c);
+    }
+    pcnt_set_filter_value(unit, 1000); pcnt_filter_enable(unit);    // ignore pulses under 12.5 us
+    pcnt_counter_pause(unit); pcnt_counter_clear(unit); pcnt_counter_resume(unit);
+}
+static int32_t encoderDelta(pcnt_unit_t unit, bool reversed) {
+    static int16_t last[2] = {0, 0};
+    int16_t now = last[unit];
+    pcnt_get_counter_value(unit, &now);
+    const int32_t d = counterDelta(now, last[unit]);
+    last[unit] = now;
+    return reversed ? -d : d;
+}
+
+// ------------------------------------------------------------------ distance sensors and IMU, in their own task.
+// If the bus hangs, the readings grow old and robot.h stops the robot.
+struct Shared { uint16_t mm[3] = {0xFFFF, 0xFFFF, 0xFFFF}; uint32_t at[3] = {0, 0, 0}; bool imu = false; float tilt = 0; };
+static Shared shared;
+
+static bool imuWrite(uint8_t reg, uint8_t v) { Wire.beginTransmission(0x68); Wire.write(reg); Wire.write(v); return Wire.endTransmission() == 0; }
+static bool imuTilt(float& tilt) {                                  // MPU-6050 family, Z axis up
+    Wire.beginTransmission(0x68); Wire.write(0x3B);
+    if (Wire.endTransmission(false) != 0 || Wire.requestFrom(0x68, 6) != 6) return false;
+    float a[3];
+    for (float& k : a) { const int hi = Wire.read(), lo = Wire.read(); k = int16_t(hi << 8 | lo) / 16384.f; }
+    const float n = sqrtf(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]);
+    if (n < 0.5f || n > 1.6f) return true;                          // bump: keep the previous angle
+    tilt = acosf(constrain(a[2] / n, -1.f, 1.f)) * 57.29578f;
+    return true;
+}
+
+static void sensorTask(void*) {
+    static VL53L0X tof[3];
+    const int xshut[3] = {PIN_XSHUT_FRONT, PIN_XSHUT_LEFT, PIN_XSHUT_RIGHT};
+    bool ok[3] = {false, false, false};
+    uint32_t started = 0;
+    float tilt = 0;
+    Wire.begin(PIN_SDA, PIN_SCL, 400000);
+    Wire.setTimeOut(20);
+    for (;;) {
+        const uint32_t now = millis();
+        bool missing = false;
+        for (int i = 0; i < 3; i++) missing |= !ok[i] || now - shared.at[i] > 1000;
+        if (missing && (started == 0 || now - started > 3000)) {    // (re)start all three, one address each
+            for (int p : xshut) { pinMode(p, OUTPUT); digitalWrite(p, LOW); }
+            delay(10);
+            for (int i = 0; i < 3; i++) {
+                pinMode(xshut[i], INPUT);                           // released; the module pulls it up
+                delay(5);
+                tof[i] = VL53L0X(); tof[i].setTimeout(60);
+                ok[i] = tof[i].init();
+                if (!ok[i]) { pinMode(xshut[i], OUTPUT); digitalWrite(xshut[i], LOW); log_e("distance sensor %d not found", i); continue; }
+                tof[i].setAddress(0x30 + i);
+                tof[i].setMeasurementTimingBudget(20000);
+                tof[i].startContinuous();
+            }
+            imuWrite(0x6B, 0); imuWrite(0x1A, 4);                   // wake up, 20 Hz low-pass
+            started = millis();
+        }
+        for (int i = 0; i < 3; i++) {
+            if (!ok[i] || (tof[i].readReg(VL53L0X::RESULT_INTERRUPT_STATUS) & 7) == 0) continue;
+            const uint16_t mm = tof[i].readRangeContinuousMillimeters();
+            if (tof[i].timeoutOccurred() || tof[i].last_status != 0) continue;
+            portENTER_CRITICAL(&lock); shared.mm[i] = mm; shared.at[i] = millis(); portEXIT_CRITICAL(&lock);
+        }
+        const bool imu = imuTilt(tilt);
+        portENTER_CRITICAL(&lock); shared.imu = imu; shared.tilt = tilt; portEXIT_CRITICAL(&lock);
+        delay(5);
+    }
+}
+
+// ------------------------------------------------------------------ Bluetooth
+static QueueHandle_t commands;
+static volatile bool linked = false;
+static NimBLECharacteristic* stateChar;
+static uint32_t passkey;
+
+struct ServerEvents : NimBLEServerCallbacks {
+    void onDisconnect(NimBLEServer*, NimBLEConnInfo&, int) override { linked = false; NimBLEDevice::startAdvertising(); }
+    uint32_t onPassKeyDisplay() override { Serial.printf("Pairing code: %06u\n", unsigned(passkey)); return passkey; }
+    void onAuthenticationComplete(NimBLEConnInfo& c) override {
+        if (!c.isEncrypted() || !c.isAuthenticated()) { NimBLEDevice::getServer()->disconnect(c.getConnHandle()); return; }
+        linked = true;
+    }
+};
+struct CommandEvents : NimBLECharacteristicCallbacks {
+    void onWrite(NimBLECharacteristic* ch, NimBLEConnInfo&) override {
+        const NimBLEAttValue v = ch->getValue();
+        Command c;
+        if (parse(v.data(), v.size(), c)) xQueueSend(commands, &c, 0);
+    }
+};
+
+static void bluetoothBegin() {
+    Preferences p;
+    p.begin("robot", false);
+    passkey = p.getUInt("passkey", 0);
+    if (passkey == 0) { passkey = 100000 + esp_random() % 900000; p.putUInt("passkey", passkey); }   // every board makes its own
+    p.end();
+    NimBLEDevice::init("House Caretaker");
+    NimBLEDevice::setSecurityAuth(true, true, true);
+    NimBLEDevice::setSecurityPasskey(passkey);
+    NimBLEDevice::setSecurityIOCap(BLE_HS_IO_DISPLAY_ONLY);
+    NimBLEServer* s = NimBLEDevice::createServer();
+    s->setCallbacks(new ServerEvents());
+    NimBLEService* sv = s->createService(SERVICE_UUID);
+    sv->createCharacteristic(COMMAND_UUID, NIMBLE_PROPERTY::WRITE | NIMBLE_PROPERTY::WRITE_NR | NIMBLE_PROPERTY::WRITE_ENC | NIMBLE_PROPERTY::WRITE_AUTHEN, 20)
+        ->setCallbacks(new CommandEvents());
+    stateChar = sv->createCharacteristic(STATE_UUID, NIMBLE_PROPERTY::READ | NIMBLE_PROPERTY::NOTIFY | NIMBLE_PROPERTY::READ_ENC | NIMBLE_PROPERTY::READ_AUTHEN, STATE_SIZE);
+    s->start();
+    NimBLEAdvertising* a = NimBLEDevice::getAdvertising();
+    a->addServiceUUID(SERVICE_UUID);
+    a->enableScanResponse(true);
+    a->setName("House Caretaker");
+    a->start();
+    Serial.printf("Pairing code: %06u\n", unsigned(passkey));
+}
+
+// Hold the BOOT button for five seconds: forget all phones and make a new code.
+static void bootButton() {
+    static uint32_t since = 0;
+    if (digitalRead(PIN_BOOT) == HIGH) { since = 0; return; }
+    if (since == 0) since = millis();
+    if (millis() - since < 5000) return;
+    motorsOff();
+    NimBLEDevice::deleteAllBonds();
+    Preferences p; p.begin("robot", false); p.remove("passkey"); p.end();
+    delay(200); ESP.restart();
+}
+
+// ------------------------------------------------------------------ lights
+static Adafruit_NeoPixel leds(LED_COUNT, PIN_LEDS, NEO_GRB + NEO_KHZ800);
+static void showLights() {
+    const float t = millis() / 1000.f, wave = 0.25f + 0.75f * (0.5f + 0.5f * sinf(t * 2.f));
+    const uint16_t f = robot.state.flags;
+    float r = 0, g = 90, b = 130, k = linked ? 0.5f : 0.4f * wave;      // calm blue; breathing while no phone is connected
+    switch (robot.light) {
+        case LightMode::Auto: break;
+        case LightMode::Solid: r = robot.r; g = robot.g; b = robot.b; k = 1; break;
+        case LightMode::Breathe: r = robot.r; g = robot.g; b = robot.b; k = wave; break;
+        case LightMode::Alarm: r = 255; g = b = 0; k = fmodf(t, 0.5f) < 0.25f ? 1 : 0; break;
+    }
+    if (robot.light != LightMode::Alarm) {                              // what the board has to say comes first
+        if (robot.state.fault != Fault::None) { r = 255; g = 90; b = 0; k = fmodf(t, 1.f) < 0.5f ? 0.8f : 0; }
+        else if ((f & BatteryEmpty) && !(f & BatteryUnknown)) { r = 255; g = b = 0; k = 0.4f * wave; }
+        else if (f & Charging) { r = 0; g = 160; b = 30; k = 0.5f * wave; }
+    }
+    leds.fill(leds.Color(leds.gamma8(r * k), leds.gamma8(g * k), leds.gamma8(b * k)));
+    leds.show();
+}
+
+// ------------------------------------------------------------------ main
+void setup() {
+    motorsBegin();                                                      // first of all, so the motors stay off
+    Serial.begin(115200);
+    pinMode(PIN_BOOT, INPUT_PULLUP); pinMode(PIN_CHARGE, INPUT);
+    analogSetPinAttenuation(PIN_BATTERY, ADC_11db);
+    encoderBegin(PCNT_UNIT_0, PIN_ENC_LEFT_A, PIN_ENC_LEFT_B);
+    encoderBegin(PCNT_UNIT_1, PIN_ENC_RIGHT_A, PIN_ENC_RIGHT_B);
+    leds.begin(); leds.setBrightness(80); leds.show();
+    commands = xQueueCreate(16, sizeof(Command));
+    xTaskCreatePinnedToCore(sensorTask, "sensors", 6144, nullptr, 3, nullptr, 0);
+    bluetoothBegin();
+    esp_task_wdt_init(1, true);                                         // a stuck control loop restarts the board
+    esp_task_wdt_add(nullptr);
+}
+
+void loop() {
+    static uint32_t lastUs = micros(), tick = 0;
+    static TickType_t wake = xTaskGetTickCount();
+    vTaskDelayUntil(&wake, pdMS_TO_TICKS(20));
+    esp_task_wdt_reset();
+
+    Command c;
+    while (xQueueReceive(commands, &c, 0) == pdTRUE) robot.command(c);
+
+    Inputs in;
+    const uint32_t us = micros(); in.dt = (us - lastUs) * 1e-6f; lastUs = us;
+    in.countsLeft = encoderDelta(PCNT_UNIT_0, LEFT_ENCODER_REVERSED);
+    in.countsRight = encoderDelta(PCNT_UNIT_1, RIGHT_ENCODER_REVERSED);
+    portENTER_CRITICAL(&lock); const Shared s = shared; portEXIT_CRITICAL(&lock);
+    const uint32_t now = millis();
+    Range* q[3] = {&in.front, &in.cliffLeft, &in.cliffRight};
+    for (int i = 0; i < 3; i++) if (s.at[i] != 0) { q[i]->mm = s.mm[i]; q[i]->age = int32_t(now - s.at[i]) / 1000.f; }
+    in.imu = s.imu; in.tiltDeg = s.tilt;
+    in.battery = analogReadMilliVolts(PIN_BATTERY) * BATTERY_DIVIDER / 1000.f;
+    in.charging = digitalRead(PIN_CHARGE) == HIGH;
+    in.linked = linked;
+
+    const Outputs out = robot.step(in);
+    if (out.powerOff) {                                                 // protect the empty battery
+        motorsOff(); leds.clear(); leds.show(); ledcWrite(SERVO_CHANNEL, 0);
+        esp_sleep_enable_ext0_wakeup(gpio_num_t(PIN_CHARGE), 1);        // wake up when the charger is connected
+        esp_deep_sleep_start();
+    }
+    motorWrite(0, out.left, LEFT_MOTOR_REVERSED);
+    motorWrite(2, out.right, RIGHT_MOTOR_REVERSED);
+    servoWrite(out.headDeg);
+
+    if (tick % 5 == 0) {
+        uint8_t buf[STATE_SIZE]; encode(robot.state, buf);
+        stateChar->setValue(buf, STATE_SIZE);
+        if (linked) stateChar->notify();
+    }
+    if (tick % 2 == 0) showLights();
+    bootButton();
+    if (tick % 250 == 0) Serial.printf("battery %u mV, front %u, floor %u %u mm, flags %04x, fault %u, linked %d\n", robot.state.batteryMv, robot.state.frontMm,
+                                       robot.state.cliffLeftMm, robot.state.cliffRightMm, robot.state.flags, unsigned(robot.state.fault), linked);
+    tick++;
+}

@@ -1,0 +1,36 @@
+# Android / Gradle
+.gradle/
+build/
+**/build/
+local.properties
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+
+# Signing / Secrets
+*.jks
+*.keystore
+signing.properties
+.env
+
+# Firmware build output and local config
+firmware/sdkconfig
+firmware/sdkconfig.old
+
+# IDE / OS
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Python and CAD output
+__pycache__/
+*.pkl
+*.zip
+hardware/archive/v0.2/stl_export/
+.pio/
+android/screens/
+android/ui.xml
