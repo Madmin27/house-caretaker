@@ -1,8 +1,7 @@
 <resources>
-    <style name="Theme.XiaoRobotPhone" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">#06080D</item>
-        <item name="android:statusBarColor">#06080D</item>
-        <item name="android:navigationBarColor">#06080D</item>
-        <item name="android:windowLightStatusBar">false</item>
+    <style name="Theme.HouseCaretaker" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:windowLayoutInDisplayCutoutMode" tools:targetApi="27" xmlns:tools="http://schemas.android.com/tools">shortEdges</item>
     </style>
+    <color name="icon_background">#0A2A6B</color>
 </resources>
