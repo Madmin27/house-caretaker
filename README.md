@@ -8,7 +8,7 @@ The phone and the arms turn at the waist, and the holder fits almost any phone.
 It drives around, talks, stops at obstacles and stairs, listens for alarms and a crying baby, and sends a message
 to your own phone. Where it is going: see the [roadmap](docs/roadmap.md).
 
-[![Physics simulation](docs/images/simulation.gif)](docs/images/simulation.mp4)
+[![Physics simulation](docs/images/simulation.webp)](docs/images/simulation.mp4)
 
 [Watch the physics simulation](docs/images/simulation.mp4) (53 s): it picks up two toys, stops at the stairs and in front of the sofa. The movements come from the real firmware logic, the route is scripted.
 
