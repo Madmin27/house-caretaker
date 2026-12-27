@@ -14,5 +14,5 @@
 
 Katman 0,2 mm. Destek: arka kabuğun telefon cebi ve mil kulakları, ön çerçevenin iç dudağı.
 Kılıflı telefon: boy en çok 156, en 76, kalınlık 13 mm. Boşluk yumuşak süngerle alınır.
-Telefonun üst kenarı önden bakınca solda. Birleştirme: 4 adet M3 x 20-25 vida, arkadan.
+Telefonun üst kenarı önden bakınca solda. Birleştirme: 4 adet M3 x 12 plastik vidası, arkadan (14 mm geçmesin, önden çıkabilir).
 Yalnızca bilgisayarda denetlendi, henüz basılmadı.
