@@ -18,6 +18,7 @@ for n,(v,f,mt) in o.items():
     me.polygons.foreach_set("use_smooth",[True]*len(me.polygons));me.materials.append(M[mt])
     ob=bpy.data.objects.new(n,me);sc.collection.objects.link(ob);ob.parent=root
     import bmesh;bm=bmesh.new();bm.from_mesh(me);bmesh.ops.recalc_face_normals(bm,faces=bm.faces);bm.to_mesh(me);bm.free()
+    if A.get("smooth")=="0": me.set_sharp_from_angle(angle=math.radians(32)); continue
     md=ob.modifiers.new("s","SMOOTH");md.iterations=int(A.get('smooth','3'));md.factor=.5
 # face
 HA=meta["HA"];th=math.radians(-meta["HT"]);T=Matrix.Translation(Vector(HA)*.01)@Matrix.Rotation(th,4,"X")@Matrix.Translation(Vector(meta["FACE"])*-0.01*0+Vector((0,-.36,0)))
