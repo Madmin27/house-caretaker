@@ -21,7 +21,7 @@ sealed interface Heard {
 
 /** Listens to one sentence. Offline unless [online] is true. */
 class VoiceInput(private val context: Context) {
-    suspend fun listen(locale: Locale, online: Boolean): Heard = withContext(Dispatchers.Main) {
+    suspend fun listen(locale: Locale, online: Boolean): Heard = withContext<Heard>(Dispatchers.Main) {
         val onDevice = !online && Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
         if (!onDevice && !SpeechRecognizer.isRecognitionAvailable(context)) return@withContext Heard.Unavailable
         val r = if (onDevice && Build.VERSION.SDK_INT >= 31) SpeechRecognizer.createOnDeviceSpeechRecognizer(context) else SpeechRecognizer.createSpeechRecognizer(context)
