@@ -25,9 +25,14 @@ Hedef: evi gezen, dinleyen, bakan ve bir terslikte telefona haber veren robot.
 3. Bebek ağlaması ve alarm sesi tanıma, telefona bildirim
 4. Sabit sensörler: su, ocak sıcaklığı
 5. Şarj istasyonu ve kendi kendine dönme
-6. Evi tanıma, "mutfağa git bak"
+6. Tepede dönen kamera (sağ-sol ve yukarı-aşağı, 2 servo): robot durduğu yerde etrafa bakar
+7. Evi tanıma, "mutfağa git bak"
 
 ## Tasarıma etkisi
 
 Sürekli nöbet için şarj istasyonu gerekir. v0.2'deki çıplak LiPo gözetimsiz şarja uygun değildir;
 5. adımdan önce batarya kimyası, koruma devresi ve şarj düzeni yeniden seçilecek.
+
+Dönen kamera için v0.2'de parça değişmez: kaputun arkasındaki 40 x 14 mm aralıklı 4 vida deliğine
+bir direk takılır. Direk telefonun üstünden bakacak boyda ve hafif olmalı; ağırlık yukarı çıktıkça
+devrilme payı azalır, yeniden hesaplanacak.
