@@ -9,15 +9,21 @@ Not tried on real parts yet. If something does not fit, please open an issue.
 1. **Motors** into the tub from above, gearbox face against the side wall, two M3 x 6 machine screws each from the outside.
 2. **Sensors** into the tub: two VL53L0X behind the angled front face looking down, one in the middle looking ahead. Light strips behind the two bars.
 3. **Caster** under the main plate with four M4 x 12 screws. The robot must stand level: add `caster_shim` parts if the caster is shorter than 54 mm.
-4. **Boards** on the main plate: ESP32 behind the battery opening, motor drivers and 5 V converter at the front, 6 V servo converter between the battery and the ESP32, charger at the back. Cable ties go through the slots.
-5. **Neck** on the torso with four M3 x 12 screws, servo in the neck. Centre the servo before you fit the horn (it goes to the middle when the board starts).
-6. **Fenders** with two M3 x 12 screws each from inside the torso. **Shoulder servos** from inside the torso, four M3 x 10 and nuts each.
-7. **Torso, plate and tub** together: four M3 x 16 from below, two M3 x 12 at the back.
-8. **Battery** upright through the opening in the bottom, then the door with two M3 x 12.
-9. **Arms.** Turn every servo to its middle before fitting a horn.
+4. **Boards** on the main plate: motor drivers, 5 V converter and ESP32 at the front, charger at the back. Cable ties go through the slots.
+5. **Upper body, on the table.** Waist servo onto `turret_floor`, shaft down through the hub, four M3 x 8 into the ears. The two 6 V converters go beside it, the servo driver behind it.
+   **Shoulder servos** into `turret_shell` from the inside, four M3 x 10 and nuts each. Lower the shell onto the floor, four M3 x 12 from below. These four screws cannot be reached later.
+6. **Waist bearing.** Screw the round horn into the middle of `base_cover`. Lay `waist_keeper` into the opening from above, it rests on the three arms. Press the bearing into its seat and fix it with `waist_ring` (four M3 x 8 countersunk).
+7. **Upper body onto the cover.** Turn the waist servo to its middle. Lead the waist cables down through the hub, then push the hub into the bearing, looking straight ahead, until the shaft sits in the horn.
+   From below, between the arms: lift the keeper and screw it to the hub (three M2.5 x 10), then fit the horn screw.
+8. **Fenders** with two M3 x 12 screws each from inside the cover.
+9. **Cover, plate and tub** together: four M3 x 16 from below, two M3 x 12 at the back.
+10. **Neck** on the shell with four M3 x 12 screws, tilt servo in the neck.
+11. **Battery** upright through the opening in the bottom, then the door with two M3 x 12.
+12. **Arms.** Turn every servo to its middle before fitting a horn.
    Elbow servo into the upper arm, hand servo into the hand, both with their own screws. Fit the inner side of the hand on the upper arm first, then the elbow plate with its horn from the outside (two M3 x 8).
    Push the soft pads onto the fingers, then fit both fingers so that the pads just touch when closed. Last, the upper arm on the shoulder horn.
-10. **Wheels** on the hex couplers. **Head** on the servo horn and the pivot screw, see [`hardware/v0.3`](../hardware/v0.3).
+13. **Wheels** on the hex couplers.
+14. **Phone holder** on the tilt servo horn and the pivot screw. Set the four clamps to your phone with the nuts loose, push them against its corners, then tighten by hand. See [`hardware/v0.4`](../hardware/v0.4#phone-holder).
 
 ## First start, in this order
 

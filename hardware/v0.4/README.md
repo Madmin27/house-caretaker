@@ -1,0 +1,104 @@
+# Body v0.4
+
+![Looking ahead, turned with a wave, picking up a 40 mm block](../../docs/images/waist.png)
+
+New in this version:
+
+- **It turns at the waist.** The phone and both arms turn together, 90 degrees to each side, while the wheels stay where they are.
+- **It holds almost any phone.** Four slim corner clamps, one bolt each, from 138 x 66 mm to 174 x 84 mm.
+
+| File | Purpose |
+|---|---|
+| `base.py` | Lower body: wheels, battery, waist bearing |
+| `turret.py` | Upper body: floor, shell, neck |
+| `head.py` | Phone holder |
+| `arms.py` | Arms and their poses |
+| `check.py` | Collisions in every movement, servo loads, balance; also builds the scene for the pictures |
+| `sdf.py`, `render.py` | Modelling helpers, Blender pictures |
+
+**Nothing has been printed yet.** Everything below is checked in CAD only. Print the phone holder first.
+
+## Phone holder
+
+- The phone lies on the front, held at its corners. Side buttons, the charging port and the front camera stay free on most phones.
+- Each clamp has one M3 x 16 hex bolt with a knurled nut at the back. The bolt slides up and down in the cradle and sideways in the clamp, so one bolt sets both length and width.
+- Print one set of clamps: `slim` for phones up to 10 mm thick, `case` for up to 13.4 mm with the case on.
+- Stick 1 mm foam or silicone tape on the clamp feet and inside the corners.
+
+Fits by its published size, for example: Galaxy S7, S9 (with or without a case), Note 9, A12, Redmi Note 8, Huawei P20, Poco X3. Measure yours, case included.
+
+## Waist
+
+- Bearing 6810-2RS (50 x 65 x 7 mm), MG996R servo standing on the turning axis, cables through the hollow hub.
+- The load is small: about 0.5 kgf.cm to start turning, of about 9.
+- With the arms at rest, lifted or waving, the robot can turn the full 90 degrees to both sides.
+- An arm may only go down to the floor on its own side: right arm at 0 to 90 degrees (counter-clockwise from above), left arm at 0 to -90.
+
+## Arms
+
+| | |
+|---|---|
+| Toy size and weight | up to 40 mm and 50 g |
+| Hand opening | 45 mm at the grip, 57 mm at the tips |
+| Lowest point when reaching | 4 mm above the floor, 53 mm ahead of the body |
+| Drop height | 130 mm under the fingers, into a box in front of or beside the robot |
+| Shoulder load, arm stretched | 2.5 kgf.cm of about 9 (MG996R) |
+| Elbow load, arm stretched | 0.85 kgf.cm of about 1.8 (MG90S) |
+
+- Only the routes in `check.py` are checked. The hand must be closed when it passes the phone.
+- Gear teeth, elbows and the gap at the waist can pinch. Keep children's fingers away.
+- **The firmware does not move the waist or the arms yet.**
+
+## Size and balance
+
+308 mm wide over the arms, 222 mm high (hands down), about 2.5 kg, 64 % of it on the driven wheels.
+
+| Situation | It would tip at |
+|---|---|
+| Arms at rest, looking ahead | 0.40 g forwards, 0.46 g sideways |
+| Both arms stretched forwards, a toy in each | 0.32 g forwards |
+| Turned 90 degrees, arms out, a toy in each | **0.16 g sideways** |
+
+So the robot should drive with the waist straight and the arms at rest, and stand still while it turns or picks something up.
+
+## Printing
+
+PETG, 0.2 mm layers, 4 walls, 20 % infill unless noted. The files are already in print orientation and fit a 200 x 200 mm bed.
+About 1.3 kg of plastic at most.
+
+| STL | Qty | Size (mm) | Colour and notes |
+|---|---|---|---|
+| `base_tub` | 1 | 144 x 110 x 34 | Black. Supports in the front openings only |
+| `base_battery_door` | 1 | 134 x 42 x 5 | Black |
+| `base_main_plate` | 1 | 144 x 178 x 9 | Black |
+| `base_cover` | 1 | 144 x 178 x 35 | Blue. Printed upside down, supports in the bearing seat |
+| `waist_ring`, `waist_keeper` | 1 + 1 | 72 x 72 x 2, 55 x 55 x 3 | Black, 100 % infill |
+| `turret_floor` | 1 | 144 x 94 x 18 | Black, 40 % infill. Supports under the plate |
+| `turret_shell` | 1 | 144 x 94 x 29 | Blue. Printed upside down |
+| `neck` | 1 | 68 x 55 x 77 | Black, 40 % infill |
+| `head_cradle` | 1 | 135 x 62 x 37 | White |
+| `head_clamp_…_right`, `_left` | 2 + 2 | 34 x 30 x 16 or 20 | Blue. `slim` or `case`, not both |
+| `fender_right`, `_left` | 1 + 1 | 40 x 95 x 33 | Blue. Supports |
+| `wheel_rim` | 2 | 74 x 74 x 22 | Grey, 40 % infill |
+| `wheel_tire_TPU` | 2 | 80 x 80 x 22 | **TPU 95A**, 3 walls, 15 % infill |
+| `arm_upper_right`, `_left` | 1 + 1 | 127 x 32 x 59 | Blue. Supports under the arm |
+| `arm_hand_right`, `_left` | 1 + 1 | 73 x 45 x 29 | White. Supports |
+| `arm_elbow_plate_right`, `_left` | 1 + 1 | 37 x 27 x 5 | Blue |
+| `arm_finger_driven_…`, `arm_finger_follower_…` | 2 + 2 | 74 x 28 x 30 | Black, 5 walls for the gear teeth. Supports |
+| `arm_pad_TPU` | 4 | 37 x 28 x 10 | **TPU 95A**, pushed onto the fingers |
+| `light_bar`, `chest_light` | 2 + 1 | 39 x 7 x 4, 25 x 25 x 4 | Clear or translucent |
+| `caster_shim` | 2 | 40 x 40 x 2 | Only if the caster is too short |
+
+Assembly: [docs/assembly.md](../../docs/assembly.md).
+
+## Rebuilding
+
+```sh
+pip install numpy scikit-image trimesh manifold3d pymeshfix networkx
+python base.py && python turret.py && python arms.py && python head.py    # write stl/
+python check.py                                                           # all checks
+
+pip install bpy                                                           # Blender as a module, for the pictures
+python check.py scene yaw=40 right=grab_big phone=147.7x68.7x8.5          # or: scene exploded
+python render.py m=robot_scene smooth=0 az=20 el=18 d=11.5 hz=1.0 o=$PWD/robot.png
+```

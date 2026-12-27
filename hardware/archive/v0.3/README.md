@@ -1,6 +1,8 @@
-# Body v0.3 (blue)
+# Body v0.3 (superseded)
 
-![Printable parts, assembled](../../docs/images/printable.png)
+Replaced by [v0.4](../../v0.4), which turns at the waist and holds almost any phone. Never printed. The documents in `docs/` describe v0.4.
+
+![Printable parts, assembled](images/printable.png)
 
 | File | Purpose |
 |---|---|
@@ -35,7 +37,7 @@ PETG, 0.2 mm layers, 4 walls, 20 % infill unless noted. The files are already in
 | `arm_finger_follower_right`, `_left` | 1 + 1 | 74 x 28 x 30 | Black, 5 walls for the gear teeth. Supports |
 | `arm_pad_TPU` | 4 | 37 x 28 x 10 | **TPU 95A**, pushed onto the fingers |
 
-About 1 kg of plastic for the whole robot. Assembly: [docs/assembly.md](../../docs/assembly.md).
+About 1 kg of plastic for the whole robot. Assembly: [docs/assembly.md](../../../docs/assembly.md).
 
 ## Checked in CAD
 
@@ -46,7 +48,7 @@ About 1 kg of plastic for the whole robot. Assembly: [docs/assembly.md](../../do
 
 ## Arms
 
-![Waving, grabbing and lifting a 40 mm block](../../docs/images/arms.png)
+![Waving, grabbing and lifting a 40 mm block](images/arms.png)
 
 Each arm has three servos: shoulder (MG996R, inside the torso), elbow and hand (MG90S). Two geared fingers with soft pads open and close together.
 

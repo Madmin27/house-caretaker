@@ -1,9 +1,10 @@
 # House Caretaker
 
-A small home robot that uses an old Android phone (Samsung Galaxy S9) as its brain, face, camera and microphone.
+A small home robot that uses an old Android phone as its brain, face, camera and microphone.
 
-![The printable robot, front and back](docs/images/printable.png)
+![The robot, front and back](docs/images/robot.png)
 
+The phone and the arms turn at the waist, and the holder fits almost any phone.
 It drives around, talks, stops at obstacles and stairs, listens for alarms and a crying baby, and sends a message
 to your own phone. Where it is going: see the [roadmap](docs/roadmap.md).
 
@@ -14,24 +15,20 @@ to your own phone. Where it is going: see the [roadmap](docs/roadmap.md).
 
 | Folder | Contents | Status |
 |---|---|---|
-| [`hardware/v0.3`](hardware/v0.3) | Body, head, wheels and motorised arms: 29 STL files and the scripts that make them | Parts fit in CAD; no test print yet |
+| [`hardware/v0.4`](hardware/v0.4) | Body with a turning waist, universal phone holder, wheels and motorised arms: 32 STL files and the scripts that make them | Parts fit in CAD; no test print yet |
 | [`firmware`](firmware) | ESP32-S3 controller: motors, sensors, safety, Bluetooth | Builds, simulation tests pass; not run on a board yet |
 | [`android`](android) | Phone app: face, voice commands (English and Turkish), watch, alerts | Builds, runs on an emulator; not tried with a robot yet |
 | [`docs`](docs) | [Parts to buy](docs/bill-of-materials.md), [wiring](docs/wiring.md), [assembly and first start](docs/assembly.md), [power](docs/power-and-charging.md), [Bluetooth messages](docs/protocol.md), [hearing](docs/hearing.md), [roadmap](docs/roadmap.md) | |
-| [`hardware/archive/v0.2`](hardware/archive/v0.2) | Previous body | Superseded, do not print |
+| [`hardware/archive`](hardware/archive) | Previous bodies | Superseded, do not print |
 
-Not there yet: firmware for the arms, the rotating camera, the charging dock, and the fixed water and stove sensors.
+Not there yet: firmware for the waist and the arms, the charging dock, and the fixed water and stove sensors.
 
 ## Building one
 
-1. Buy the [parts](docs/bill-of-materials.md) and print one [head](hardware/v0.3) first, to check your printer and your phone.
+1. Buy the [parts](docs/bill-of-materials.md) and print one [phone holder](hardware/v0.4#phone-holder) first, to check your printer and your phone.
 2. Print the rest, then follow [assembly and first start](docs/assembly.md) and [wiring](docs/wiring.md).
 3. Download `robot-firmware` and `robot-apk` from the latest **Build firmware** and **Build APK** runs in GitHub Actions
    (you need to be signed in), or build them yourself.
-
-## How it is meant to look one day
-
-![Concept render](docs/images/robot.png)
 
 ## Contributing
 

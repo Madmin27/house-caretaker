@@ -1,12 +1,14 @@
-# Bill of materials (v0.3 draft)
+# Bill of materials (v0.4 draft)
 
 | Part | Qty | Notes |
 |---|---|---|
 | JGA25-370 gear motor, 12 V, ~130 rpm, **with encoder** | 2 | Ratio about 1:46.8 |
 | Wheel coupler, 4 mm shaft to 12 mm hex, short, with set screw | 2 | Measure on arrival |
-| MG996R servo, with 20.5 mm round horn | 3 | Head tilt, two shoulders |
+| MG996R servo, with 20.5 mm round horn | 4 | Waist, phone tilt, two shoulders |
+| Ball bearing 6810-2RS, 50 x 65 x 7 mm | 1 | Waist |
 | MG90S servo, metal gears, with two-arm horn | 4 | Elbows and hands |
-| 12 V to 6 V converter, at least 8 A | 1 | For all seven servos. Must fit in 66 x 24 x 16 mm |
+| 12 V to 6 V converter, 5 A | 2 | For the servos, one per side. At most 54 x 24 x 15 mm each |
+| PCA9685 servo driver board | 1 | In the upper body, about 62 x 26 mm |
 | ESP32-S3-DevKitC-1 N16R8 | 1 | |
 | DRV8871 motor driver | 2 | Instead of a TB6612FNG, for voltage headroom on a full battery |
 | VL53L0X distance sensor | 3 | |
@@ -23,8 +25,12 @@
 
 | Screw | Qty | For |
 |---|---|---|
-| M3 x 16 for plastic | 4 | Tub, plate and torso |
-| M3 x 12 for plastic | 16 | Plate 2, neck 4, fenders 4, battery door 2, head 4 |
+| M3 x 16 for plastic | 4 | Tub, plate and cover |
+| M3 x 16 hex bolt, washer, knurled nut | 4 | Phone clamps |
+| M3 x 8 countersunk, for plastic | 4 | Waist ring |
+| M2.5 x 10 countersunk, for plastic | 3 | Waist keeper |
+| M3 x 12 for plastic | 16 | Plate 2, neck 4, fenders 4, battery door 2, upper body 4 |
+| M3 x 8 for plastic | 4 | Waist servo |
 | M3 x 6 machine screw | 4 | Motors |
 | M3 x 10, nut | 8 | Shoulder servos |
 | M3 x 8 for plastic | 4 | Elbow plates |

@@ -8,7 +8,7 @@
 namespace hc {
 
 struct Config {
-    // geometry, from hardware/v0.3/body.py
+    // geometry, from hardware/v0.4/base.py
     float wheelRadius = 0.040f, track = 0.172f;
     float countsPerRev = 11.f * 4.f * 46.8f;      // encoder pulses x quadrature x gear ratio
     // speed limits
