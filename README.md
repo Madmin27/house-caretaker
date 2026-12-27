@@ -8,6 +8,10 @@ The phone and the arms turn at the waist, and the holder fits almost any phone.
 It drives around, talks, stops at obstacles and stairs, listens for alarms and a crying baby, and sends a message
 to your own phone. Where it is going: see the [roadmap](docs/roadmap.md).
 
+[![Watch the simulation](docs/images/waist.png)](docs/images/simulation.mp4)
+
+[Watch the physics simulation](docs/images/simulation.mp4) (53 s): it picks up two toys, stops at the stairs and in front of the sofa. The movements come from the real firmware logic, the route is scripted.
+
 > **Nothing has been printed, wired or driven yet.** The body is checked in CAD, the firmware in a simulation, the app on an emulator.
 > This robot is not a safety device. It does not replace certified smoke, gas or CO detectors, or a baby monitor.
 
@@ -16,12 +20,13 @@ to your own phone. Where it is going: see the [roadmap](docs/roadmap.md).
 | Folder | Contents | Status |
 |---|---|---|
 | [`hardware/v0.4`](hardware/v0.4) | Body with a turning waist, universal phone holder, wheels and motorised arms: 32 STL files and the scripts that make them | Parts fit in CAD; no test print yet |
-| [`firmware`](firmware) | ESP32-S3 controller: motors, sensors, safety, Bluetooth | Builds, simulation tests pass; not run on a board yet |
+| [`simulation`](simulation) | Physics simulation driven by the real firmware logic, with household scenarios | All scenarios pass |
+| [`firmware`](firmware) | ESP32-S3 controller: motors, sensors, waist and arms, safety, Bluetooth | Builds, simulation tests pass; not run on a board yet |
 | [`android`](android) | Phone app: face, voice commands (English and Turkish), watch, alerts | Builds, runs on an emulator; not tried with a robot yet |
 | [`docs`](docs) | [Parts to buy](docs/bill-of-materials.md), [wiring](docs/wiring.md), [assembly and first start](docs/assembly.md), [power](docs/power-and-charging.md), [Bluetooth messages](docs/protocol.md), [hearing](docs/hearing.md), [roadmap](docs/roadmap.md) | |
 | [`hardware/archive`](hardware/archive) | Previous bodies | Superseded, do not print |
 
-Not there yet: firmware for the waist and the arms, the charging dock, and the fixed water and stove sensors.
+Not there yet: waist and arms in the app, finding toys by camera, the charging dock, and the fixed water and stove sensors.
 
 ## Building one
 

@@ -20,6 +20,7 @@ struct Config {
     uint16_t obstacleStopMm = 150, obstacleGoMm = 180, obstacleSlowMm = 400;
     uint16_t cliffMm = 100, cliffMinMm = 25;      // floor is ~64 mm away along the sensor axis; calibrate. Below the minimum something covers the sensor
     float sensorMaxAge = 0.10f, quietTime = 1.0f, cliffClearTime = 0.30f;
+    float headingGain = 4.f;
     float linkTimeout = 0.50f, tipDeg = 25.f;
     // wheel controller, volts per m/s
     float kff = 22.f, kp = 20.f, ki = 60.f, deadVolts = 0.8f, maxVolts = 12.f;
@@ -202,11 +203,15 @@ public:
             if (heldTime_ > 1.0f) { state.move = MoveState::Aborted; }
         }
 
+        // --- straight on: win back the heading the encoders saw drifting, e.g. when the caster swings round at the start
+        if (v_ != 0.f && w_ == 0.f) drift_ += da; else drift_ = 0.f;
+        const float hold = clampf(-cfg.headingGain * drift_, -0.8f, 0.8f);
+
         // --- wheels
         Outputs out;
         Fault f = Fault::None;
-        const float ul = left_.step(cfg, v_ - w_ * cfg.track / 2.f, dl / dt, dt, f);
-        const float ur = right_.step(cfg, v_ + w_ * cfg.track / 2.f, dr / dt, dt, f);
+        const float ul = left_.step(cfg, v_ - (w_ + hold) * cfg.track / 2.f, dl / dt, dt, f);
+        const float ur = right_.step(cfg, v_ + (w_ + hold) * cfg.track / 2.f, dr / dt, dt, f);
         if (f != Fault::None && state.fault == Fault::None) state.fault = f;
         if (state.fault == Fault::None && !empty_ && !in.charging) {
             const float supply = std::max(volts_, 10.f);
@@ -277,7 +282,7 @@ private:
     float wantV_{0}, wantW_{0}, driveAge_{1e6f}, quiet_{1e6f}, v_{0}, w_{0};
     float reverseLeft_, volts_{0}, offTime_{0}, cliffHold_{0}, tipTime_{0};
     bool empty_{false}, blocked_{false}, aliveBefore_{false}, turning_{false}, refused_{false};
-    float remaining_{0}, moveTime_{0}, moveLimit_{0}, heldTime_{0};
+    float drift_{0}, remaining_{0}, moveTime_{0}, moveLimit_{0}, heldTime_{0};
     float head_{0}, headTarget_{0};
 };
 

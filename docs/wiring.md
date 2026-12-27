@@ -8,16 +8,17 @@ Not built yet: treat this as a plan and measure before you connect. The pins are
 battery + ── 10 A fuse ── switch ──┬── DRV8871 (left)   VM
 (4S LiFePO4                        ├── DRV8871 (right)  VM
  with BMS)                         ├── (through the waist) ── 2 × 12 V → 6 V converter, 5 A ── servos, 1000 µF each
-                                   └── 12 V → 5 V converter, 3 A ──┬── ESP32-S3  5V pin
+                                   ├── (through the waist) ── 12 V → 5 V USB module, 2 A ── phone
+                                   └── 12 V → 5 V converter, 3 A ──┬── Schottky SS54 ── ESP32-S3  5V pin
                                                                    └── WS2812 LEDs
-charge socket 20 V ── LiFePO4 charger (14.4-14.6 V, 1 A) ── battery (through the BMS)
+charge socket 20 V ── SS54 ── LiFePO4 charger (14.2 V, 1 A) ── fuse 2 A ── battery (through the BMS)
 ```
 
 - All grounds are connected together.
 - One converter feeds the right arm and the waist servo, the other the left arm and the tilt servo.
-- Through the hub of the waist: battery + and ground (1 mm²), 3.3 V, SDA, SCL and the tilt servo signal (thin, very flexible). Leave a loose loop of about 60 mm; it twists by 90° each way.
+- Through the hub of the waist: battery + and ground (1 mm² silicone, own sleeve, XT30), and six thin flexible wires (JST-XH 6): 3.3 V, ground, SDA, SCL, servos off, tilt servo signal. Keep the two groups apart. Leave a loose loop of about 60 mm; it twists by 90° each way.
 - Never connect the 20 V input, or a dock, straight to the battery.
-- Do not feed the ESP32 board from USB and from the converter at the same time.
+- The Schottky diode keeps USB power out of the converter and the lights. Even so, take the battery out while the board is on USB.
 - Set the DRV8871 current limit to about 2 A (R_ILIM 33 kΩ; see the data sheet of your module).
 
 ## ESP32-S3-DevKitC-1 pins
@@ -29,8 +30,10 @@ charge socket 20 V ── LiFePO4 charger (14.4-14.6 V, 1 A) ── battery (thr
 | 4, 5 | Left DRV8871 IN1, IN2 | |
 | 6, 7 | Right DRV8871 IN1, IN2 | |
 | 8 | Tilt servo signal | |
-| 10, 11 | SDA, SCL | Three VL53L0X, the IMU and the PCA9685 (0x40), all on 3.3 V |
-| 12, 13, 14 | XSHUT front, left floor, right floor | |
+| 10, 11 | SDA, SCL | Three VL53L0X and the IMU, all on 3.3 V |
+| 41, 42 | SDA, SCL of the PCA9685 (0x40) | Its own bus: a fault in the waist cable must not blind the stair sensors |
+| 9 | OE of the PCA9685 (servos off) | 2.2 kΩ from OE to 3.3 V **on the servo board**: a reset, a broken wire or a sleeping ESP32 then switches all servos off |
+| 12, 13, 14 | XSHUT front, left stair, right stair | |
 | 15, 16 | Left encoder A, B | Encoder supply 3.3 V |
 | 17, 18 | Right encoder A, B | Encoder supply 3.3 V |
 | 21 | WS2812 data | 330 Ω in series; a 74AHCT125 as 3.3 → 5 V shifter if the colours flicker |
@@ -38,12 +41,16 @@ charge socket 20 V ── LiFePO4 charger (14.4-14.6 V, 1 A) ── battery (thr
 LED order: five in the right light bar, one behind the chest light, five in the left bar.
 The IMU (MPU-6050 or register-compatible, address 0x68) lies flat, chip side up. Without it the robot still drives, but does not notice being tipped over.
 
-## Servo driver (PCA9685), planned, not in the firmware yet
+## Servo driver (PCA9685)
+
+Left and right are the robot's own.
 
 | Channel | Servo |
 |---|---|
 | 0 | Waist |
-| 1, 2, 3 | Right shoulder, elbow, hand |
-| 4, 5, 6 | Left shoulder, elbow, hand |
+| 1, 2, 3 | Left shoulder, elbow, hand |
+| 4, 5, 6 | Right shoulder, elbow, hand |
 
-Feed the servos from the 6 V converters, not through the thin tracks of the board.
+- Buy or make it **without upright pin headers**: only 14 mm of height is free. Solder the wires flat.
+- Feed the servos straight from the 6 V converters, not through the thin tracks of the board.
+- Worst case with every servo stalled is about 6.4 A per converter and 12 A from the battery. The firmware therefore never drives and moves the upper body at the same time, and never turns the waist while an arm moves.

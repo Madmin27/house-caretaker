@@ -1,0 +1,23 @@
+# Simulation
+
+A physics model (MuJoCo) of the robot, built from the printable meshes and their masses. The wheels, the waist and the arms are
+driven by the **unchanged decision code of the board** (`firmware/lib/core`), which gets the same Bluetooth messages as from the phone.
+
+[Watch the video](../docs/images/simulation.mp4)
+
+| File | Purpose |
+|---|---|
+| `robot_model.py` | Bodies, joints, motors with their real torque, distance sensors, tilt |
+| `core_api.cpp`, `robot_sim.py` | Connect the board's code and the physics; commands such as `waist`, `arm`, `hand`, `move` |
+| `scenarios.py` | Household situations: stairs at every angle, door sills, lost link, blocked arm, a child pulling, low battery, picking up random toys |
+| `film.py` | The video |
+
+```sh
+pip install mujoco numpy pillow trimesh manifold3d scikit-image pymeshfix networkx
+cd ../hardware/v0.4 && python base.py && python turret.py && python arms.py && python head.py && cd ../../simulation
+python scenarios.py
+MUJOCO_GL=egl python film.py out.mp4
+```
+
+What it does not show: servo play and speed under load, flexing plastic, sensor noise, dark or shiny floors, Bluetooth delays, cables.
+The route in the video is scripted; the app cannot find toys by itself yet.

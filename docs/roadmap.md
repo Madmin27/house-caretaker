@@ -27,20 +27,15 @@ Steps 1 to 3 are written but not yet tried on a real robot.
 3. Recognising a crying baby and alarm sounds, with phone notifications
 4. Fixed sensors: water, stove temperature
 5. Charging dock and returning to it
-6. Turning at the waist to look around without driving (parts designed, no firmware yet)
-7. Useful arms: picking up small toys and putting them in a box (parts designed, no firmware yet)
+6. Turning at the waist to look around without driving (parts designed, firmware written, tried in simulation)
+7. Useful arms: picking up small toys and putting them in a box (parts designed, firmware written, tried in simulation)
 8. Learning the house: "go and check the kitchen"
 
-## Turning at the waist
+## Waist and arms
 
-The phone camera turns with the upper body, 90 degrees to each side, so a separate rotating camera is not needed for now.
-The firmware must drive only with the waist straight, and turn it only while the robot stands still.
+The parts are designed and the firmware moves them in the [simulation](../simulation), see [`hardware/v0.4`](../hardware/v0.4#arms). Still to do:
 
-## Arms
-
-The parts are designed, see [`hardware/v0.4`](../hardware/v0.4#arms): up to 50 g and 40 mm, from the floor into a low box.
-Still to do:
-
-- Servo control in the firmware: slow moves along the checked routes, limited grip force, arms off when the robot is tipped or the phone goes silent.
-- Finding a toy with the phone camera and driving up to it.
-- The arms stay off when a baby is near.
+- Buttons and voice commands in the app.
+- Finding a toy with the phone camera and driving up to it. In the simulation the route is scripted.
+- A current sensor on the 6 V supplies, to notice a blocked arm.
+- Keeping the arms off for a while after a baby has been heard. The app already stops every movement.

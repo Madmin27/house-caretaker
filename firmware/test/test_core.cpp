@@ -9,7 +9,7 @@ static int failed = 0, checks = 0;
 
 struct Sim {
     Robot r; float x{0}, a{0}, vl{0}, vr{0}, t{0}, strength{1}, fl{0}, fr{0}, travelled{0};
-    int swap{1}; bool stuck{false}, alive{true};
+    int swap{1}; float drag{0}; bool stuck{false}, alive{true};
     Inputs in; Outputs out;
     float wall{1e9f}, edge{1e9f};      // positions along x of an obstacle and of a stair edge
     float sensorDelay{0.06f};          // worst case age of a distance reading
@@ -27,7 +27,7 @@ struct Sim {
         if (alive && n % 12 == 1) r.command(cmd(Op::KeepAlive));
         out = r.step(in);
         auto wheel = [&](float& v, float duty) { float u = duty * in.battery * strength; float d = std::fabs(u) < .8f ? 0 : u - std::copysign(.8f, u); float target = stuck ? 0 : d / 22.f; v += (target - v) * dt / .08f; };
-        wheel(vl, out.left); wheel(vr, out.right);
+        wheel(vl, out.left); wheel(vr, out.right); if (t > 1.f && t < 1.8f) vr -= drag * dt;                      // something holds one wheel back for a moment
         x += (vl + vr) / 2 * dt; a += (vr - vl) / r.cfg.track * dt; t += dt; travelled += std::fabs(vl + vr) / 2 * dt;
         fl += vl * dt / perCount; fr += vr * dt / perCount;
         in.countsLeft = int32_t(fl) * swap; in.countsRight = int32_t(fr) * swap; fl -= int32_t(fl); fr -= int32_t(fr);
@@ -56,6 +56,7 @@ int main() {
         Sim s; s.strength = k; s.drive(3, 200); CHECK(std::fabs(s.r.state.speedMmS - 200) < 12); CHECK(std::fabs(s.vl - s.vr) < .005f);
         Sim q; q.strength = k; q.drive(3, 0, 1000); CHECK(std::fabs(q.r.state.turnMradS - 1000) < 80); CHECK(std::fabs(q.x) < .01f);
     }
+    { Sim s; s.run(1); s.drag = 1.5f; s.drive(4, 200); std::printf("one wheel held back: heading off by %.1f deg\n", s.a * 57.2958f); CHECK(std::fabs(s.a) < .035f); }
     { Sim s; s.drive(3, 2000); CHECK(s.r.state.speedMmS < 265); }                                  // hard speed limit
     { Sim s; s.drive(2, 200); s.run(1.5f); CHECK(std::fabs(s.vl) < .005f); CHECK(s.flag(LinkTimeout)); }   // phone went silent
     { Sim s; s.drive(2, 200); s.in.linked = false; s.run(.4f); CHECK(std::fabs(s.vl) < .01f); }        // link lost

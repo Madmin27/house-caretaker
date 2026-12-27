@@ -1,8 +1,8 @@
-# Body v0.4
+# Body v0.41
 
 ![Looking ahead, turned with a wave, picking up a 40 mm block](../../docs/images/waist.png)
 
-New in this version:
+New since v0.3:
 
 - **It turns at the waist.** The phone and both arms turn together, 90 degrees to each side, while the wheels stay where they are.
 - **It holds almost any phone.** Four slim corner clamps, one bolt each, from 138 x 66 mm to 174 x 84 mm.
@@ -13,17 +13,21 @@ New in this version:
 | `turret.py` | Upper body: floor, shell, neck |
 | `head.py` | Phone holder |
 | `arms.py` | Arms and their poses |
+| `model.py` | The assembled robot with simplified bought parts and masses |
 | `check.py` | Collisions in every movement, servo loads, balance; also builds the scene for the pictures |
+| `check_assembly.py` | Contact with the bearing, room to insert the servos and cables, access for the screwdriver |
 | `sdf.py`, `render.py` | Modelling helpers, Blender pictures |
 
-**Nothing has been printed yet.** Everything below is checked in CAD only. Print the phone holder first.
+**Nothing has been printed yet.** Everything below is checked in CAD and in the [simulation](../../simulation) only. Print the phone holder first, and measure your servos before the rest, see [assembly](../../docs/assembly.md#before-you-start).
+
+Left and right are the robot's own, in the text and in the part names.
 
 ## Phone holder
 
 - The phone lies on the front, held at its corners. Side buttons, the charging port and the front camera stay free on most phones.
 - Each clamp has one M3 x 16 hex bolt with a knurled nut at the back. The bolt slides up and down in the cradle and sideways in the clamp, so one bolt sets both length and width.
 - Print one set of clamps: `slim` for phones up to 10 mm thick, `case` for up to 13.4 mm with the case on.
-- Stick 1 mm foam or silicone tape on the clamp feet and inside the corners.
+- Stick 1 mm silicone tape inside the corners, and soft foam on the feet, 1 mm thicker than the gap that is left. Otherwise the phone rattles.
 
 Fits by its published size, for example: Galaxy S7, S9 (with or without a case), Note 9, A12, Redmi Note 8, Huawei P20, Poco X3. Measure yours, case included.
 
@@ -32,13 +36,16 @@ Fits by its published size, for example: Galaxy S7, S9 (with or without a case),
 - Bearing 6810-2RS (50 x 65 x 7 mm), MG996R servo standing on the turning axis, cables through the hollow hub.
 - The load is small: about 0.5 kgf.cm to start turning, of about 9.
 - With the arms at rest, lifted or waving, the robot can turn the full 90 degrees to both sides.
-- An arm may only go down to the floor on its own side: right arm at 0 to 90 degrees (counter-clockwise from above), left arm at 0 to -90.
+- An arm may only go down to the floor on its own side, with the waist turned 5 to 88 degrees towards it. At 0 degrees only 2.6 mm are left to the fender. The firmware enforces this.
 
 ## Arms
 
 | | |
 |---|---|
-| Toy size and weight | up to 40 mm and 50 g |
+| Balls and cylinders | up to 36-40 mm |
+| Cubes | up to 28 mm in any position, 36 mm when they lie square to the hand |
+| Weight | up to 50 g; 100 g worked in the simulation, 200 g slipped |
+| Aiming error | up to about 5 mm sideways, 15 mm lengthways |
 | Hand opening | 45 mm at the grip, 57 mm at the tips |
 | Lowest point when reaching | 4 mm above the floor, 53 mm ahead of the body |
 | Drop height | 130 mm under the fingers, into a box in front of or beside the robot |
@@ -47,11 +54,11 @@ Fits by its published size, for example: Galaxy S7, S9 (with or without a case),
 
 - Only the routes in `check.py` are checked. The hand must be closed when it passes the phone.
 - Gear teeth, elbows and the gap at the waist can pinch. Keep children's fingers away.
-- **The firmware does not move the waist or the arms yet.**
+- The firmware moves the waist and the arms, tried in the simulation only. The app has no buttons for them yet.
 
 ## Size and balance
 
-308 mm wide over the arms, 222 mm high (hands down), about 2.5 kg, 64 % of it on the driven wheels.
+308 mm wide over the arms, 223 mm high (hands down), about 2.5 kg, 64 % of it on the driven wheels.
 
 | Situation | It would tip at |
 |---|---|
@@ -59,7 +66,11 @@ Fits by its published size, for example: Galaxy S7, S9 (with or without a case),
 | Both arms stretched forwards, a toy in each | 0.32 g forwards |
 | Turned 90 degrees, arms out, a toy in each | **0.16 g sideways** |
 
-So the robot should drive with the waist straight and the arms at rest, and stand still while it turns or picks something up.
+So the firmware lets it drive only with the waist straight and the arms at rest or lifted, and turns or picks up only while it stands still.
+
+## Stair sensors
+
+One sensor sits on the nose of each fender, straight ahead of its wheel, and sees the floor 78 mm ahead of the axle. In the simulation each wheel stops at least 16 mm before the edge, also when the robot meets it at an angle of up to 70 degrees. With the sensors in the middle of the body, as in v0.4, a wheel went 32 mm over the edge at 55 degrees.
 
 ## Printing
 
@@ -73,12 +84,12 @@ About 1.3 kg of plastic at most.
 | `base_main_plate` | 1 | 144 x 178 x 9 | Black |
 | `base_cover` | 1 | 144 x 178 x 35 | Blue. Printed upside down, supports in the bearing seat |
 | `waist_ring`, `waist_keeper` | 1 + 1 | 72 x 72 x 2, 55 x 55 x 3 | Black, 100 % infill |
-| `turret_floor` | 1 | 144 x 94 x 18 | Black, 40 % infill. Supports under the plate |
-| `turret_shell` | 1 | 144 x 94 x 29 | Blue. Printed upside down |
-| `neck` | 1 | 68 x 55 x 77 | Black, 40 % infill |
+| `turret_floor` | 1 | 144 x 100 x 18 | Black, 40 % infill. Supports under the plate |
+| `turret_shell` | 1 | 144 x 100 x 29 | Blue. Printed upside down |
+| `neck` | 1 | 68 x 59 x 78 | Black, 40 % infill |
 | `head_cradle` | 1 | 135 x 62 x 37 | White |
 | `head_clamp_…_right`, `_left` | 2 + 2 | 34 x 30 x 16 or 20 | Blue. `slim` or `case`, not both |
-| `fender_right`, `_left` | 1 + 1 | 40 x 95 x 33 | Blue. Supports |
+| `fender_right`, `_left` | 1 + 1 | 40 x 109 x 33 | Blue. Supports |
 | `wheel_rim` | 2 | 74 x 74 x 22 | Grey, 40 % infill |
 | `wheel_tire_TPU` | 2 | 80 x 80 x 22 | **TPU 95A**, 3 walls, 15 % infill |
 | `arm_upper_right`, `_left` | 1 + 1 | 127 x 32 x 59 | Blue. Supports under the arm |
@@ -96,9 +107,9 @@ Assembly: [docs/assembly.md](../../docs/assembly.md).
 ```sh
 pip install numpy scikit-image trimesh manifold3d pymeshfix networkx
 python base.py && python turret.py && python arms.py && python head.py    # write stl/
-python check.py                                                           # all checks
+python check.py && python check_assembly.py                               # all checks
 
 pip install bpy                                                           # Blender as a module, for the pictures
-python check.py scene yaw=40 right=grab_big phone=147.7x68.7x8.5          # or: scene exploded
+python check.py scene yaw=40 left=grab_big phone=147.7x68.7x8.5          # or: scene exploded
 python render.py m=robot_scene smooth=0 az=20 el=18 d=11.5 hz=1.0 o=$PWD/robot.png
 ```

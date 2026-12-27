@@ -24,12 +24,27 @@ Every command is `op, seq, data…`. The board reports the last `seq` it has acc
 | 4 | Light | `u8` mode (0 automatic, 1 solid, 2 breathe, 3 alarm), `u8` r, g, b | |
 | 5 | Move | `i16` mm, `i16` tenths of a degree | Exactly one of them not zero; at most 1000 mm, -300 mm or 180° |
 | 6 | Clear fault | | |
+| 7 | Arm | `u8` side (0 left, 1 right), `u8` pose (0 rest, 1 lift, 2 reach, 3 drop, 4 raise) | Finds its way through the checked moves |
+| 8 | Hand | `u8` side, `u8` percent open | Not in the rest pose |
+| 9 | Waist | `i8` degrees, positive to the left | -88…+88, refused while an arm is down |
+| 10 | Upper body | `u8` 0 off, 1 on, 2 park | On: only after a person has put the arms into the rest position |
+| 11 | Keep alive | | Send at least every 0.5 s when nothing else is sent; after 1 s of silence every movement stops |
+
+Left and right are the robot's own.
+
+### Rules for the waist and the arms
+
+- They move only while the wheels stand still. The robot drives only with the arms at rest and the waist straight, or slowly (0.10 m/s) with the arms lifted.
+- An arm goes down only when the waist is turned 5 to 88 degrees towards its own side, one arm at a time.
+- Stop, a lost link, leaning more than 8 degrees or both stair sensors without a floor: everything stops and holds. After 60 s the servos are let go.
+- Tipped over or a fault: servos off at once. Battery low: only back towards rest. Battery empty or charging: hold for 2 s, then off.
+- Without the IMU the upper body stays off.
 
 ## State (board to phone), 20 bytes
 
 | Byte | Type | Meaning |
 |---|---|---|
-| 0 | u8 | Protocol version, 1 |
+| 0 | u8 | Protocol version, 2 |
 | 1 | u8 | Last accepted `seq` |
 | 2 | u16 | Flags, below |
 | 4 | u16 | Battery, mV (0 = not measured) |
@@ -43,4 +58,5 @@ Every command is `op, seq, data…`. The board reports the last `seq` it has acc
 | 19 | u8 | Fault: 0 none, 1 wheel stuck, 2 encoder wrong, 3 tipped over |
 
 Flags, from bit 0: obstacle stop, obstacle slow, drop ahead, sensor fault, battery low, battery empty, charging, driving,
-reverse limit, drive command timed out, IMU present, battery not measured.
+reverse limit, drive command timed out, IMU present, battery not measured,
+upper body ready, upper body moving, upper body parked, last upper body command refused.

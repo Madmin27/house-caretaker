@@ -3,6 +3,7 @@
 | File | Contents |
 |---|---|
 | `lib/core/robot.h` | Every decision: speed control, safety, moves, battery. No hardware access, so it can be tested on a computer |
+| `lib/core/upper.h` | Waist and arms: allowed moves, interlocks, speeds |
 | `lib/core/protocol.h` | [Bluetooth messages](../docs/protocol.md) |
 | `src/main.cpp` | Motors, encoders, sensors, lights and Bluetooth |
 | `src/pins.h` | [Wiring](../docs/wiring.md) and calibration |
@@ -18,8 +19,9 @@ pio run -t upload && pio device monitor
 
 The phone cannot switch these off.
 
-- No forward driving when a floor sensor sees a drop or no floor, when anything is closer than 15 cm, or when one of the three distance sensors stops answering.
+- No forward driving when a stair sensor sees a drop, no floor or something covering it, when anything is closer than 15 cm, or when one of the three distance sensors stops answering.
 - At most 0.25 m/s, slower from 40 cm before an obstacle.
 - Reversing at most 0.10 m/s and 30 cm, because there is no sensor at the back.
-- Stops when the phone is silent for 0.5 s or disconnects, when a wheel is stuck, an encoder disagrees with its motor, the robot is tipped, the charger is connected or the battery is below 11.6 V. Switches itself off below 10.8 V.
+- Driving stops after 0.5 s without a new command; every movement stops after 1 s without any message, or when the phone disconnects. It also stops when a wheel is stuck, an encoder disagrees with its motor, the robot is tipped, the charger is connected or the battery is below 11.6 V. Switches itself off below 10.8 V.
+- Waist and arms move only while the wheels stand still, along moves checked for collisions. The full list is in the [protocol](../docs/protocol.md#rules-for-the-waist-and-the-arms).
 - A watchdog restarts the board when the control loop hangs.
