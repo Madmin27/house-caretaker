@@ -5,7 +5,7 @@ def L(*a):
     s=0
     for k in a: s=s+k*k
     return np.sqrt(s)
-class P:  # nokta alani
+class P:  # point field
     def __init__(s,x,y,z): s.x,s.y,s.z=x,y,z
     def t(s,a,b,c): return P(s.x-a,s.y-b,s.z-c)
     def ab(s): return P(np.abs(s.x),s.y,s.z)
@@ -22,7 +22,7 @@ def cap(p,A,B,r0,r1=None):
     r1=r0 if r1 is None else r1
     d=[b-a for a,b in zip(A,B)];q=p.t(*A);h=np.clip((q.x*d[0]+q.y*d[1]+q.z*d[2])/sum(k*k for k in d),0,1)
     return L(q.x-h*d[0],q.y-h*d[1],q.z-h*d[2])-(r0+(r1-r0)*h)
-def cx(p,R,h,r=0):  # x eksenli silindir
+def cx(p,R,h,r=0):  # cylinder along x
     a,b=L(p.y,p.z)-R+r,np.abs(p.x)-h+r
     return np.minimum(np.maximum(a,b),0)+L(np.maximum(a,0),np.maximum(b,0))-r
 def cy(p,R,h,r=0): return cx(P(p.y,p.x,p.z),R,h,r)
@@ -40,6 +40,6 @@ def mesh(f,bb,h):
     n=len(g[0]);D=np.empty([len(k) for k in g],f32);s=24
     for i in range(0,n,s):
         X,Y,Z=np.meshgrid(g[0][i:i+s],g[1],g[2],indexing="ij");D[i:i+s]=f(P(X,Y,Z))
-    if D.min()>0: raise ValueError("bos")
+    if D.min()>0: raise ValueError("empty field")
     D=np.pad(D,1,constant_values=5.)
     v,t,nr,_=marching_cubes(D,0,spacing=(h,h,h),gradient_direction="ascent");return v+np.array([k[0] for k in g])-h,t

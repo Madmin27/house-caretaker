@@ -1,7 +1,0 @@
-Ev robotu govde v0.2 - PROTOTIP (basilip denenmedi). Birim mm. x1/x2 = adet.
-ILK BASKI: 06 cerceve, 08 yan kizak, 09 ust tirnak x2. Telefon kilifiyla denenir. Digerleri motor, servo ve teker elde olculdukten sonra.
-Malzeme: PETG, 0,2 katman, 4 duvar, %25 doluluk. 10 jant %40. 11 lastik TPU 95A, %15-20.
-STL'ler baski yonunde. Destek: 01, 04, 05, 06, 07, 11 icin gerekebilir.
-Telefon: boy 150-158, en 70-78, kalinlik en cok 13. Ust kenar onden bakinca solda.
-Batarya agzi 110 x 38; paket en cok 106 x 35 x 27.
-Arka doner teker montaj yuksekligi 54 (kisaysa 12 numarali 2 mm plakalardan ekleyin).

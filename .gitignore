@@ -15,9 +15,9 @@ local.properties
 signing.properties
 .env
 
-# Firmware local config
-firmware/robot_firmware/sdkconfig
-firmware/robot_firmware/sdkconfig.old
+# Firmware build output and local config
+firmware/sdkconfig
+firmware/sdkconfig.old
 
 # IDE / OS
 .idea/
@@ -25,6 +25,9 @@ firmware/robot_firmware/sdkconfig.old
 .vscode/
 .DS_Store
 Thumbs.db
+
+# Python and CAD output
 __pycache__/
 *.pkl
 *.zip
+hardware/archive/v0.2/stl_export/
