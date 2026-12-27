@@ -9,12 +9,15 @@ Not tried on real parts yet. If something does not fit, please open an issue.
 1. **Motors** into the tub from above, gearbox face against the side wall, two M3 x 6 machine screws each from the outside.
 2. **Sensors** into the tub: two VL53L0X behind the angled front face looking down, one in the middle looking ahead. Light strips behind the two bars.
 3. **Caster** under the main plate with four M4 x 12 screws. The robot must stand level: add `caster_shim` parts if the caster is shorter than 54 mm.
-4. **Boards** on the main plate: ESP32 behind the battery opening, motor drivers and 5 V converter at the front, charger at the back. Cable ties go through the slots.
+4. **Boards** on the main plate: ESP32 behind the battery opening, motor drivers and 5 V converter at the front, 6 V servo converter between the battery and the ESP32, charger at the back. Cable ties go through the slots.
 5. **Neck** on the torso with four M3 x 12 screws, servo in the neck. Centre the servo before you fit the horn (it goes to the middle when the board starts).
-6. **Fenders** with two M3 x 12 screws each from inside the torso. **Arms** with M4 screws and locking nuts, tight enough to hold their pose. They are moved by hand.
+6. **Fenders** with two M3 x 12 screws each from inside the torso. **Shoulder servos** from inside the torso, four M3 x 10 and nuts each.
 7. **Torso, plate and tub** together: four M3 x 16 from below, two M3 x 12 at the back.
 8. **Battery** upright through the opening in the bottom, then the door with two M3 x 12.
-9. **Wheels** on the hex couplers. **Head** on the servo horn and the pivot screw, see [`hardware/v0.3`](../hardware/v0.3).
+9. **Arms.** Turn every servo to its middle before fitting a horn.
+   Elbow servo into the upper arm, hand servo into the hand, both with their own screws. Fit the inner side of the hand on the upper arm first, then the elbow plate with its horn from the outside (two M3 x 8).
+   Push the soft pads onto the fingers, then fit both fingers so that the pads just touch when closed. Last, the upper arm on the shoulder horn.
+10. **Wheels** on the hex couplers. **Head** on the servo horn and the pivot screw, see [`hardware/v0.3`](../hardware/v0.3).
 
 ## First start, in this order
 

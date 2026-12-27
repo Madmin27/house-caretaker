@@ -11,7 +11,7 @@ def mat(n,c,r,met=0,coat=0,em=None,s=0):
     if em: b.inputs["Emission Color"].default_value=(*em,1);b.inputs["Emission Strength"].default_value=s
     return m
 M={"dark":mat("dark",(.022,.024,.03),.42),"black":mat("black",(.008,.008,.01),.22,0,.6),"accent":mat("accent",COLOR,.28,.15,1),"white":mat("white",(.80,.81,.83),.3,0,.7),
-"metal":mat("metal",(.42,.44,.48),.26,1),"rubber":mat("rubber",(.016,.016,.017),.78),"glass":mat("glass",(.002,.003,.006),.05,0,1),"glow":mat("glow",GLOW,.4,0,0,GLOW,1.5),"face":mat("face",(.3,.9,1),.4,0,0,(.25,.85,1) if A.get("color")!="cream" else (1,.85,.6),1.7)}
+"toy":mat("toy",(.9,.32,.02),.35,0,.6),"metal":mat("metal",(.42,.44,.48),.26,1),"rubber":mat("rubber",(.016,.016,.017),.78),"glass":mat("glass",(.002,.003,.006),.05,0,1),"glow":mat("glow",GLOW,.4,0,0,GLOW,1.5),"face":mat("face",(.3,.9,1),.4,0,0,(.25,.85,1) if A.get("color")!="cream" else (1,.85,.6),1.7)}
 root=bpy.data.objects.new("root",None);sc.collection.objects.link(root)
 for n,(v,f,mt) in o.items():
     me=bpy.data.meshes.new(n);me.from_pydata((v*.01).tolist(),[],f[:,::1].tolist());me.update()

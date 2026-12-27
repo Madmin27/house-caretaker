@@ -28,7 +28,7 @@ Steps 1 to 3 are written but not yet tried on a real robot.
 4. Fixed sensors: water, stove temperature
 5. Charging dock and returning to it
 6. Rotating camera on top (pan and tilt, two servos), to look around without moving
-7. Useful arms: picking up small toys and putting them in a basket
+7. Useful arms: picking up small toys and putting them in a box (parts designed, no firmware yet)
 8. Learning the house: "go and check the kitchen"
 
 ## Rotating camera
@@ -36,10 +36,11 @@ Steps 1 to 3 are written but not yet tried on a real robot.
 It must be light and high enough to see over the phone. Extra weight at the top reduces the tipping
 margin, so stability has to be recalculated when it is added.
 
-## Arm requirements for picking up toys
+## Arms
 
-- Target: toys up to 50 g and 40 mm.
-- The hand must reach the floor: the shoulder is ~106 mm up, so at least ~130 mm from shoulder to fingertip.
-- A separate servo for the fingers, opening to at least 50 mm.
-- A small basket on the body.
-- Limited grip force and soft fingertips. The arms stay off when a baby is near.
+The parts are designed, see [`hardware/v0.3`](../hardware/v0.3#arms): up to 50 g and 40 mm, from the floor into a low box.
+Still to do:
+
+- Servo control in the firmware: slow moves along the checked routes, limited grip force, arms off when the robot is tipped or the phone goes silent.
+- Finding a toy with the phone camera and driving up to it.
+- The arms stay off when a baby is near.

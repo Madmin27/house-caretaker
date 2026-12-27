@@ -7,8 +7,8 @@ Not built yet: treat this as a plan and measure before you connect. The pins are
 ```
 battery + ── 10 A fuse ── switch ──┬── DRV8871 (left)   VM
 (4S LiFePO4                        ├── DRV8871 (right)  VM
- with BMS)                         └── 12 V → 5 V converter, 3 A ──┬── ESP32-S3  5V pin
-                                                                   ├── MG996R servo (470 µF next to it)
+ with BMS)                         ├── 12 V → 6 V converter, 8 A ───── 3 × MG996R, 4 × MG90S (1000 µF next to them)
+                                   └── 12 V → 5 V converter, 3 A ──┬── ESP32-S3  5V pin
                                                                    └── WS2812 LEDs
 charge socket 20 V ── LiFePO4 charger (14.4-14.6 V, 1 A) ── battery (through the BMS)
 ```
@@ -31,6 +31,8 @@ charge socket 20 V ── LiFePO4 charger (14.4-14.6 V, 1 A) ── battery (thr
 | 12, 13, 14 | XSHUT front, left floor, right floor | |
 | 15, 16 | Left encoder A, B | Encoder supply 3.3 V |
 | 17, 18 | Right encoder A, B | Encoder supply 3.3 V |
+| 9, 39, 40 | Right shoulder, elbow, hand servo | Planned, not in the firmware yet |
+| 41, 42, 47 | Left shoulder, elbow, hand servo | Planned, not in the firmware yet |
 | 21 | WS2812 data | 330 Ω in series; a 74AHCT125 as 3.3 → 5 V shifter if the colours flicker |
 
 LED order: five in the right light bar, one behind the chest light, five in the left bar.

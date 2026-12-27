@@ -1,6 +1,6 @@
 # Power and charging
 
-The loads are estimates for a robot of about 1.9 kg and will be measured once the parts arrive.
+The loads are estimates for a robot of about 2.4 kg and will be measured once the parts arrive.
 
 | Mode | Load |
 |---|---|
@@ -8,6 +8,7 @@ The loads are estimates for a robot of about 1.9 kg and will be measured once th
 | Driving, thin carpet | ~18 W |
 | Watching (parked, listening) | ~4 W |
 | Peak (motors stalled, servos loaded) | ~84 W, 7.5 A |
+| Extra while the arms move | ~10 W, short peaks up to ~45 W |
 
 ## Choice: LiFePO4 4S, 26650 cells, 3.2 Ah (12.8 V, 41 Wh)
 

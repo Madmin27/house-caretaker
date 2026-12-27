@@ -14,13 +14,13 @@ to your own phone. Where it is going: see the [roadmap](docs/roadmap.md).
 
 | Folder | Contents | Status |
 |---|---|---|
-| [`hardware/v0.3`](hardware/v0.3) | Body, head, wheels and arms: 18 STL files and the scripts that make them | Parts fit in CAD; no test print yet |
+| [`hardware/v0.3`](hardware/v0.3) | Body, head, wheels and motorised arms: 29 STL files and the scripts that make them | Parts fit in CAD; no test print yet |
 | [`firmware`](firmware) | ESP32-S3 controller: motors, sensors, safety, Bluetooth | Builds, simulation tests pass; not run on a board yet |
 | [`android`](android) | Phone app: face, voice commands (English and Turkish), watch, alerts | Builds, runs on an emulator; not tried with a robot yet |
 | [`docs`](docs) | [Parts to buy](docs/bill-of-materials.md), [wiring](docs/wiring.md), [assembly and first start](docs/assembly.md), [power](docs/power-and-charging.md), [Bluetooth messages](docs/protocol.md), [hearing](docs/hearing.md), [roadmap](docs/roadmap.md) | |
 | [`hardware/archive/v0.2`](hardware/archive/v0.2) | Previous body | Superseded, do not print |
 
-Not there yet: motors in the arms, the rotating camera, the charging dock, and the fixed water and stove sensors.
+Not there yet: firmware for the arms, the rotating camera, the charging dock, and the fixed water and stove sensors.
 
 ## Building one
 

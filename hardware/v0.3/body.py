@@ -13,7 +13,8 @@ YA, ZA, RW = -35., 40., 40.   # wheel axle and wheel radius
 WX, WW = 75., 22.             # inner face of the wheel, wheel width
 AY, AZ = 20., 168.            # head tilt pivot
 CY = 68.                      # caster swivel axis
-SY, SZ = 50., 90.             # shoulder pivot
+SY, SZ = 50., 84.             # shoulder pivot (MG996R inside the torso)
+SEAT = 67.                    # inner face of the shoulder wall, the servo ears rest on it
 W = 3.                        # wall
 MOTOR_FACE = 69.              # gearbox face, against the tub side wall
 
@@ -115,25 +116,27 @@ def torso_solid(q, off=0.):
     d = si(d, ell(P(q.x, q.y - 8, q.z - 50), 102 - off, 150 - off, 68 - off), 8.)
     n = np.hypot(64, 26); return si(d, (-26 * (q.y + 84) + 64 * (q.z - 86.5)) / n + off, 12.)
 def torso(p):
-    q = p.ab(); o = np.maximum(torso_solid(q), ZP - q.z)
-    o = su(o, X(q, SY, SZ, 13.5, 60, 74.5), 2.)                                        # shoulder pads
+    q = p.ab(); o = su(torso_solid(q), box(P(q.x - 62, q.y - SY + 10, q.z - 82), 10, 32, 16, 6.), 6.)     # shoulders, cover the servos
+    o = mx(o, ZP - q.z, q.x - HX)
     d = cut(o, torso_solid(q, W))
     d = U(d, np.maximum(rrect(p.x, p.y - AY - 4.5, 36, 20.5, 7), slab(p.z, ZT - 5, ZT)))       # flat seat for the neck
     add = []
     for x, y in SCREWS_THROUGH + SCREWS_REAR:                                        # 45 degree gussets, so they print upside down
         add += [mx(U(L(q.x - x, q.y - y) - 5., np.maximum(slab(q.x, x, HX), np.abs(q.y - y) - 1.5)), ZP - q.z, (q.z - q.x - ZP - 20 + x) * .707)]
     for x, y in NECK_SCREWS: add += [Z(q, x, y, 5., ZT - 15, ZT)]
-    add += [X(q, SY, SZ, 9, 66, 72)]
+    add += [B(q, SEAT, HX, 9, 71, 71, 97)]                                           # shoulder wall
     for y, z in FENDER_SCREWS: add += [X(q, y, z, 5.5, 62, 72)]
     d = U(d, np.maximum(U(*add), torso_solid(q)))
     for x, y in SCREWS_THROUGH + SCREWS_REAR: d = cut(d, Z(q, x, y, 1.25, 40, ZP + 12))
     for x, y in NECK_SCREWS: d = cut(d, Z(q, x, y, 1.25, ZT - 13, ZT + 5))
     for y, z in FENDER_SCREWS: d = cut(d, X(q, y, z, 1.7, 40, 90))
-    d = cut(d, X(q, SY, SZ, 2.2, 40, 90))
+    d = cut(d, B(q, SEAT - 31, 90, SY - 31, SY + 10.7, SZ - 10.4, SZ + 10.4), B(q, SEAT - 6, SEAT, SY - 38, SY + 17.8, SZ - 10.4, SZ + 10.4))   # shoulder servo
+    for y in (SY - 34.9, SY + 14.6):
+        for z in (SZ - 5, SZ + 5): d = cut(d, X(q, y, z, 1.7, 55, 90))
     d = cut(d, np.maximum(rrect(p.x, p.y - 20, 9, 7, 3), slab(p.z, 100, 130)))        # head cables
     d = cut(d, Y(p, 0, 71, 11, -95, -70), Y(p, 0, 71, 12.7, -80.95, -70))                                              # chest light
     d = cut(d, np.maximum(rrect(p.x + 17, p.z - 72, 9.8, 6.6, .5), slab(p.y, 85, 100)), Y(p, 17, 72, 4.1, 85, 100))   # switch, charge socket
-    for k in range(4): d = cut(d, np.maximum(L(q.y - (-6 + k * 9) - (q.z - 74) * .35, np.maximum(np.abs(q.z - 74) - 7, 0)) - 1.6, 60 - q.x))   # gills
+    for k in range(2): d = cut(d, np.maximum(L(q.y - (-9 + k * 8) - (q.z - 74) * .35, np.maximum(np.abs(q.z - 74) - 7, 0)) - 1.6, 60 - q.x))   # gills
     return d
 
 # ---------------------------------------------------------------- 5 neck (MG996R servo)
@@ -193,21 +196,6 @@ def chest_light(p):    # ring and dot, z=0 is the outer face
     r = L(p.x, p.y); d = U(np.maximum(r - 10.8, slab(p.z, 0, 3.4)), np.maximum(r - 12.4, slab(p.z, 3.1, 4.4)))
     return cut(d, np.maximum(np.abs(r - 7) - 1.1, p.z - 1.2))
 
-# ---------------------------------------------------------------- 9 arms: posed by hand, held by friction, no motors
-AL, FL, AT = 52., 48., 12.    # upper arm, forearm, thickness
-def upper_arm(p):      # local: shoulder at the origin, elbow at (AL, 0), z = thickness
-    s = np.abs(p.z - AT / 2) - AT / 2
-    d = rounded(cap(P(p.x, p.y, p.z * 0), (0, 0, 0), (AL, 0, 0), 12.5, 10.5), s, 2.5)
-    return cut(d, np.maximum(L(p.x, p.y) - 2.2, s - 1), np.maximum(L(p.x, p.y) - 4.6, AT - 4.5 - p.z), np.maximum(L(p.x - AL, p.y) - 2.2, s - 1), np.maximum(L(p.x - AL, p.y) - 4.6, p.z - 4.5))
-def forearm(p):        # local: elbow at the origin, wrist at (FL, 0), three fingers
-    s = np.abs(p.z - AT / 2) - AT / 2; f = P(p.x, p.y, p.z * 0)
-    d = rounded(U(cap(f, (0, 0, 0), (FL, 0, 0), 11, 8.5)), s, 2.5)
-    k = lambda pts, w, z0: np.maximum(U(*[cap(f, a + (0,), b + (0,), r0, r1) for a, b, r0, r1 in pts]), np.abs(p.z - z0) - w)
-    up = [((FL + 4, 4), (FL + 17, 11), 3.8, 3.5), ((FL + 17, 11), (FL + 30, 6), 3.5, 3.)]
-    dn = [((FL + 4, -4), (FL + 15, -10), 3.8, 3.5), ((FL + 15, -10), (FL + 27, -6), 3.5, 3.)]
-    d = su(d, U(k(up, 2.5, 2.5), k(up, 2.5, AT - 2.5), k(dn, 2.8, AT / 2)), 1.5); d = np.maximum(d, s)
-    return cut(d, np.maximum(L(p.x, p.y) - 2.2, s - 1), np.maximum(L(p.x, p.y) - 4.6, AT - 4.5 - p.z))
-
 # name: (function, quantity, bounds, resolution, print rotation, material for the pictures)
 PARTS = {
     "body_tub": (tub, 1, (-73, 73, -85, 27, 19, 55), .5, (0, 0, 0), "dark"),
@@ -221,8 +209,6 @@ PARTS = {
     "caster_shim": (caster_shim, 2, (-21, 21, -21, 21, -1, 3), .4, (0, 0, 0), "metal"),
     "light_bar": (light_bar, 2, (-23, 23, -6, 6, -1, 5), .3, (180, 0, 0), "glow"),
     "chest_light": (chest_light, 1, (-15, 15, -15, 15, -1, 5), .3, (180, 0, 0), "glow"),
-    "arm_upper": (upper_arm, 2, (-14, 64, -14, 14, -1, 13), .4, (0, 0, 0), "accent"),
-    "arm_forearm": (forearm, 2, (-13, 83, -17, 17, -1, 13), .4, (0, 0, 0), "white"),
 }
 
 def build_part(f, bb, h):
