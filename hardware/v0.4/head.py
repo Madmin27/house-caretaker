@@ -1,5 +1,5 @@
 # Universal phone holder v0.4, real dimensions in mm. The phone lies on the front; four corner clamps hold its edges.
-# Local axes: tilt axis at the origin, x right, -y front, z up. Run this file to write stl/ and head.pkl.
+# Local axes: tilt axis at the origin, x left, -y front, z up. Run this file to write stl/ and head.pkl.
 # One M3 hex bolt per corner: it slides up and down in the cradle and sideways in the clamp, so one bolt sets length and width.
 # Its head sits in the foot of the clamp and cannot turn; a knurled nut at the back tightens it by hand.
 from sdf import *
@@ -15,7 +15,7 @@ YP = YC - FOOT - PAD                         # back of the phone
 SX = 61.                              # screw position across
 EDGE = 21.                            # from the long edge of the phone to the screw
 WALL, LIP = 2., 1.6                   # clamp thicknesses
-LUG = 34.5
+LUG = 35.
 
 def cradle(p):
     q = p.ab(); d = rounded(rrect(p.x, p.z, 67.5, 31, 13), np.abs(p.y - (YB + YC) / 2) - (YB - YC) / 2, 2.)
@@ -31,7 +31,7 @@ def cradle(p):
     for x in (30, 43): d = cut(d, np.maximum(slot(q.z, q.x - x, 9, 1.6), np.maximum(slab(p.y, -40, 0), 40 - q.x)))        # vents and cable ties
     return d
 
-def clamp(p, th):     # upper right corner; the corner of the phone is at x = z = 0, the phone spreads to -x, -z
+def clamp(p, th):     # upper left corner; the corner of the phone is at x = z = 0, the phone spreads to -x, -z
     y1 = YP - th; u, v = p.x, p.z; y0 = y1 - LIP
     phone = rrect(u + 40, v + 40, 40, 40, 9.); skin = rounded(phone - WALL, np.abs(p.y - (y0 + YC) / 2) - (YC - y0) / 2, 1.2)
     foot = np.maximum(su(rrect(u + 14.6, v + EDGE, 17.5, 5.8, 5.), rrect(u + 7.5, v + 12., 9.5, 15., 6.), 4.), slab(p.y, YC - FOOT, YC))
@@ -49,8 +49,8 @@ def clamp_case(p): return clamp(p, THICK["case"])
 CL = lambda th: (-34, 4, YP - th - LIP - 1, YC + 1, -31, 4)
 PARTS = {
     "head_cradle": (cradle, 1, (-69, 69, -28, 19, -33, 33), .4, (90, 0, 0), "white"),
-    "head_clamp_slim_right": (clamp_slim, 2, CL(THICK["slim"]), .3, (-90, 0, 0), "accent"),
-    "head_clamp_case_right": (clamp_case, 2, CL(THICK["case"]), .3, (-90, 0, 0), "accent"),
+    "head_clamp_slim_left": (clamp_slim, 2, CL(THICK["slim"]), .3, (-90, 0, 0), "accent"),
+    "head_clamp_case_left": (clamp_case, 2, CL(THICK["case"]), .3, (-90, 0, 0), "accent"),
 }
 def corners(m, l, w):     # the four clamps for a phone of l x w
     a = m.translate((l / 2, 0, w / 2)); b = a.mirror((1, 0, 0)); return a + b + a.mirror((0, 0, 1)) + b.mirror((0, 0, 1))

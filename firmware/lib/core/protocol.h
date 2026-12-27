@@ -5,12 +5,12 @@
 
 namespace hc {
 
-constexpr uint8_t PROTOCOL_VERSION = 1;
+constexpr uint8_t PROTOCOL_VERSION = 2;
 constexpr char SERVICE_UUID[] = "7a1e0001-5c3b-4e0a-9d42-6f1c8b2d9e10";
 constexpr char COMMAND_UUID[] = "7a1e0002-5c3b-4e0a-9d42-6f1c8b2d9e10";
 constexpr char STATE_UUID[]   = "7a1e0003-5c3b-4e0a-9d42-6f1c8b2d9e10";
 
-enum class Op : uint8_t { Drive = 1, Stop = 2, Head = 3, Light = 4, Move = 5, ClearFault = 6 };
+enum class Op : uint8_t { Drive = 1, Stop = 2, Head = 3, Light = 4, Move = 5, ClearFault = 6, Arm = 7, Hand = 8, Waist = 9, Upper = 10, KeepAlive = 11 };
 enum class LightMode : uint8_t { Auto = 0, Solid = 1, Breathe = 2, Alarm = 3 };
 enum class MoveState : uint8_t { Idle = 0, Running = 1, Done = 2, Aborted = 3 };
 enum class Fault : uint8_t { None = 0, Stall = 1, Encoder = 2, Tipped = 3 };
@@ -19,12 +19,15 @@ enum Flag : uint16_t {
     ObstacleStop = 1 << 0,  ObstacleSlow = 1 << 1,  Cliff = 1 << 2,       SensorFault = 1 << 3,
     BatteryLow = 1 << 4,    BatteryEmpty = 1 << 5,  Charging = 1 << 6,    Driving = 1 << 7,
     ReverseLimit = 1 << 8,  LinkTimeout = 1 << 9,   ImuPresent = 1 << 10, BatteryUnknown = 1 << 11,
+    UpperReady = 1 << 12,   UpperMoving = 1 << 13,  UpperParked = 1 << 14, UpperRefused = 1 << 15,
 };
 
 struct Command {
     Op op{Op::Stop};
     uint8_t seq{0};
     int16_t a{0}, b{0};                 // Drive: mm/s, mrad/s | Head: degrees | Move: mm, tenths of a degree
+                                        // Arm: side (0 the robot's own left, 1 right), pose | Hand: side, percent open
+                                        // Waist: degrees, positive to the robot's left | Upper: 0 off, 1 on, 2 park
     LightMode light{LightMode::Auto};
     uint8_t r{0}, g{0}, bl{0};
 };
@@ -44,6 +47,11 @@ inline bool parse(const uint8_t* d, size_t n, Command& c) {
                 k.op = Op::Light; k.light = static_cast<LightMode>(d[2]); k.r = d[3]; k.g = d[4]; k.bl = d[5]; break;
         case 5: if (n != 6) return false; k.op = Op::Move; k.a = i16(d + 2); k.b = i16(d + 4); break;
         case 6: if (n != 2) return false; k.op = Op::ClearFault; break;
+        case 7: if (n != 4 || d[2] > 1 || d[3] > 4) return false; k.op = Op::Arm; k.a = d[2]; k.b = d[3]; break;
+        case 8: if (n != 4 || d[2] > 1 || d[3] > 100) return false; k.op = Op::Hand; k.a = d[2]; k.b = d[3]; break;
+        case 9: if (n != 3) return false; k.op = Op::Waist; k.a = static_cast<int8_t>(d[2]); break;
+        case 10: if (n != 3 || d[2] > 2) return false; k.op = Op::Upper; k.a = d[2]; break;
+        case 11: if (n != 2) return false; k.op = Op::KeepAlive; break;
         default: return false;
     }
     c = k;

@@ -34,3 +34,7 @@ hardware/archive/v0.2/stl_export/
 .pio/
 android/screens/
 android/ui.xml
+
+# Simulation
+simulation/core.so
+firmware/.pio/

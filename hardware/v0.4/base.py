@@ -1,4 +1,4 @@
-# Lower body v0.4, real dimensions in mm. World axes: x right, -y front, z up, z=0 is the floor.
+# Lower body v0.4, real dimensions in mm. World axes: x left, -y front, z up, z=0 is the floor.
 # Wheels, battery and the waist bearing. Run this file to write stl/ and base.pkl; run check.py for the fit checks.
 from sdf import *
 import numpy as np
@@ -27,7 +27,10 @@ HORN_Z = ZC - 4.4                            # the disc horn of the waist servo 
 RING_SCREWS = [(37. * np.cos(a), AX + 37. * np.sin(a)) for a in np.radians((45, 135, 225, 315))]
 BATT = (55., -21., 11.)                      # battery opening: half length, y0, y1
 LBX, LBZ = 33.5, 48.5                                   # light bar centre
-CLIFF_X = 33.                                # stair sensors
+NOSE, NOSE_TILT = (88., -91., 60.), 20.      # stair sensors: one on the tip of each fender, straight ahead of its wheel, looking down and a little forwards
+def nose(q):                                 # local frame of the sensor: x across, v forwards, w against the view
+    c, s = np.cos(np.radians(NOSE_TILT)), np.sin(np.radians(NOSE_TILT)); y, z = q.y - NOSE[1], q.z - NOSE[2]
+    return P(q.x - NOSE[0], -c * y + s * z, s * y + c * z)
 
 
 # ---------------------------------------------------------------- helpers
@@ -60,11 +63,8 @@ def slot(a, b, half, r): return L(np.maximum(np.abs(a) - half, 0), b) - r
 
 # ---------------------------------------------------------------- 1 tub
 CN = np.array([-22., -20.]) / np.hypot(22, 20)      # normal of the front chamfer (y, z)
-CP = (-72., 31.)                                    # its centre; the stair sensors look along the normal
+CP = (-72., 31.)                                    # its centre
 def chamfer(q): return (q.y - CP[0]) * CN[0] + (q.z - CP[1]) * CN[1]
-def on_chamfer(q):                                  # local frame: x across, u up the chamfer, w outwards
-    y, z = q.y - CP[0], q.z - CP[1]
-    return P(q.x, -CN[1] * y + CN[0] * z, CN[0] * y + CN[1] * z)
 def tub_solid(q, off=0.):
     d = rounded(outline(q, off), ZB + off - q.z, 8.)
     return si(d, chamfer(q) + off, 5.)
@@ -84,9 +84,7 @@ def tub(p):
     # front: distance sensor in the middle, a light bar on each side
     d = cut(d, np.maximum(rrect(q.x, q.z - LBZ, 6, 3.5, 1), slab(q.y, -95, -76)), Y(q, 10, LBZ, .9, -82.5, -70))
     d = cut(d, np.maximum(rrect(q.x - LBX, q.z - LBZ, 18.7, 3.5, 3), slab(q.y, -95, -76)), np.maximum(rrect(q.x - LBX, q.z - LBZ, 19.9, 3.4, 2.2), slab(q.y, -80.95, -76)))
-    c = on_chamfer(q)                                                                      # stair sensors
-    d = cut(d, np.maximum(rrect(c.x - CLIFF_X, c.y, 5.5, 3, 1), np.abs(c.z) - 12))
-    return cut(d, np.maximum(L(np.abs(c.x - CLIFF_X) - 10, c.y) - .9, slab(c.z, -12, -.9)))
+    return d
 
 # ---------------------------------------------------------------- 2 battery door
 def battery_door(p):
@@ -142,6 +140,7 @@ def cover(p):
     for y, z in FENDER_SCREWS: d = cut(d, X(q, y, z, 1.7, 40, 90))
     d = cut(d, Y(p, 0, 71, 11, -95, -70), Y(p, 0, 71, 12.7, -80.95, -70))                                              # chest light
     d = cut(d, np.maximum(rrect(p.x + 17, p.z - 72, 9.8, 6.6, .5), slab(p.y, 85, 100)), Y(p, 17, 72, 4.1, 85, 100))   # switch, charge socket
+    d = cut(d, np.maximum(L(q.y + 77, q.z - 70) - 3.2, 55 - q.x))                                                         # cables of the stair sensors
     for k in range(3): d = cut(d, np.maximum(L(q.y - (28 + k * 9) - (q.z - 74) * .35, np.maximum(np.abs(q.z - 74) - 6, 0)) - 1.6, 60 - q.x))   # gills
     return d
 
@@ -156,13 +155,17 @@ def waist_keeper(p):      # local: axis at the origin, z in the world
     for x, y in KEEP: d = cut(d, np.maximum(L(p.x - x, p.y - y) - 1.5 - np.clip(ZBR - 1.2 - p.z, 0, 1.4), slab(p.z, 60, ZT)))
     return d
 
-# ---------------------------------------------------------------- 6 fender (right side; mirror for the left)
+# ---------------------------------------------------------------- 6 fender (left side; mirror for the right)
 def fender(q):
     y, z = q.y - YA, q.z - ZA; r = L(y, z); a = np.degrees(np.arctan2(z, -y))
     d = si(np.abs(r - 48.8) - 2.6, np.abs(q.x - 88) - 15, 1.2)
     d = np.maximum(np.maximum(d, (14 - a) * .85), (a - 152) * .85)
     d = ss(d, np.maximum(np.abs(r - 51.6) - 1.5, np.abs(q.x - 88) - 4), 1.)            # groove for a light strip
     for yy, zz in FENDER_SCREWS: d = su(d, rounded(L(q.y - yy, q.z - zz) - 4.6, np.abs(q.x - 77) - 9, 2.), 3.)
+    n = nose(q); d = np.maximum(su(d, box(n.t(0, -1, 1.5), 14.4, 9, 3.2, 2.), 4.), q.x - 102.95)                    # nose with the stair sensor, board on top
+    d = cut(d, np.maximum(rrect(n.x, n.y, 13.2, 6.2, 1.), slab(n.z, 1., 40)))            # board pocket, 25 x 11 mm
+    d = cut(d, np.maximum(rrect(n.x, n.y, 5.5, 3.2, 1), slab(n.z, -20, 9)))              # window
+    for k in (-10, 10): d = cut(d, np.maximum(L(n.x - k, n.y) - .8, slab(n.z, -1., 9)))
     d = np.maximum(d, .25 - cover_solid(q.ab())); d = np.maximum(d, 46.2 - r)
     for yy, zz in FENDER_SCREWS: d = cut(d, X(q, yy, zz, 1.25, 50, 83))
     return d
@@ -205,7 +208,7 @@ PARTS = {
     "base_cover": (cover, 1, (-73, 73, -85, 95, 57, 94), .4, (180, 0, 0), "accent"),
     "waist_ring": (waist_ring, 1, (-43, 43, 3, 89, 90, 94), .35, (0, 0, 0), "dark"),
     "waist_keeper": (waist_keeper, 1, (-29, 29, -29, 29, 80, 85), .35, (180, 0, 0), "dark"),
-    "fender_right": (fender, 1, (56, 105, -90, 20, 48, 93), .4, (0, 90, 0), "accent"),
+    "fender_left": (fender, 1, (56, 105, -106, 20, 48, 93), .4, (0, 90, 0), "accent"),
     "wheel_rim": (rim, 2, (-1, 23, -37, 37, -37, 37), .4, (0, 90, 0), "metal"),
     "wheel_tire_TPU": (tire, 2, (-1, 23, -41, 41, -41, 41), .4, (0, 90, 0), "rubber"),
     "caster_shim": (caster_shim, 2, (-21, 21, -21, 21, -1, 3), .4, (0, 0, 0), "metal"),

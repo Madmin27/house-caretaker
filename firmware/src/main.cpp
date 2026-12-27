@@ -41,6 +41,42 @@ static void servoWrite(float deg) {
     ledcWrite(SERVO_CHANNEL, uint32_t(us / 20000.f * (1 << SERVO_BITS)));
 }
 
+// ------------------------------------------------------------------ waist and arms: PCA9685 on its own bus.
+// OE has a pull-up on the servo board, so a reset, a broken cable or a sleeping ESP32 switches every servo off.
+constexpr uint8_t PCA = 0x40;
+static bool pcaReady = false;
+static bool pcaWrite(uint8_t reg, uint8_t v) { Wire1.beginTransmission(PCA); Wire1.write(reg); Wire1.write(v); return Wire1.endTransmission() == 0; }
+static void upperBegin() {
+    pinMode(PIN_SERVOS_OFF, OUTPUT); digitalWrite(PIN_SERVOS_OFF, HIGH);
+    Wire1.begin(PIN_SDA_UPPER, PIN_SCL_UPPER, 100000);
+    Wire1.setTimeOut(5);
+}
+static bool pcaBegin() {                                            // 50 Hz: 25 MHz / 4096 / 50 - 1 = 121
+    if (!pcaWrite(0x00, 0x10) || !pcaWrite(0xFE, 121) || !pcaWrite(0x00, 0x20)) return false;
+    delayMicroseconds(500);
+    return pcaWrite(0xFD, 0x10);                                    // all channels off
+}
+static void upperWrite(const UpperOutputs& u) {
+    static uint32_t retry = 0;
+    const bool any = u.waistOn || u.elbowsOn || u.shouldersOn || u.handsOn;
+    if (!any) { digitalWrite(PIN_SERVOS_OFF, HIGH); pcaReady = false; return; }
+    if (!pcaReady) {
+        if (millis() - retry < 1000) return;
+        retry = millis(); pcaReady = pcaBegin();
+        if (!pcaReady) { log_e("servo board not found"); return; }
+    }
+    const float deg[7] = {u.waist, u.shoulder[0], u.elbow[0], u.hand[0], u.shoulder[1], u.elbow[1], u.hand[1]};
+    const bool on[7] = {u.waistOn, u.shouldersOn, u.elbowsOn, u.handsOn, u.shouldersOn, u.elbowsOn, u.handsOn};
+    Wire1.beginTransmission(PCA); Wire1.write(0x06);
+    for (int i = 0; i < 7; i++) {
+        const float us = constrain(UPPER_ZERO_US[i] + deg[i] * UPPER_US_PER_DEG[i], SERVO_MIN_US, SERVO_MAX_US);
+        const uint16_t t = on[i] ? uint16_t(us * 4096.f / 20000.f) : 0x1000;      // 0x1000 is the full-off bit
+        Wire1.write(0); Wire1.write(0); Wire1.write(t & 0xFF); Wire1.write(t >> 8);
+    }
+    if (Wire1.endTransmission() != 0) { digitalWrite(PIN_SERVOS_OFF, HIGH); pcaReady = false; robot.upper.off(); log_e("servo board lost"); return; }
+    digitalWrite(PIN_SERVOS_OFF, LOW);
+}
+
 // ------------------------------------------------------------------ encoders
 static void encoderBegin(pcnt_unit_t unit, int a, int b) {
     pinMode(a, INPUT_PULLUP); pinMode(b, INPUT_PULLUP);
@@ -204,7 +240,8 @@ static void showLights() {
 
 // ------------------------------------------------------------------ main
 void setup() {
-    motorsBegin();                                                      // first of all, so the motors stay off
+    upperBegin();
+    motorsBegin();                                                      // first of all, so nothing moves
     Serial.begin(115200);
     pinMode(PIN_BOOT, INPUT_PULLUP); pinMode(PIN_CHARGE, INPUT);
     analogSetPinAttenuation(PIN_BATTERY, ADC_11db);
@@ -242,13 +279,14 @@ void loop() {
 
     const Outputs out = robot.step(in);
     if (out.powerOff) {                                                 // protect the empty battery
-        motorsOff(); leds.clear(); leds.show(); ledcWrite(SERVO_CHANNEL, 0);
+        motorsOff(); digitalWrite(PIN_SERVOS_OFF, HIGH); leds.clear(); leds.show(); ledcWrite(SERVO_CHANNEL, 0);
         esp_sleep_enable_ext0_wakeup(gpio_num_t(PIN_CHARGE), 1);        // wake up when the charger is connected
         esp_deep_sleep_start();
     }
     motorWrite(0, out.left, LEFT_MOTOR_REVERSED);
     motorWrite(2, out.right, RIGHT_MOTOR_REVERSED);
     servoWrite(out.headDeg);
+    upperWrite(out.upper);
 
     if (tick % 5 == 0) {
         uint8_t buf[STATE_SIZE]; encode(robot.state, buf);

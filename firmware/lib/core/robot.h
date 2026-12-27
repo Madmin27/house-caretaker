@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include "protocol.h"
+#include "upper.h"
 
 namespace hc {
 
@@ -13,12 +14,12 @@ struct Config {
     float countsPerRev = 11.f * 4.f * 46.8f;      // encoder pulses x quadrature x gear ratio
     // speed limits
     float maxSpeed = 0.25f, maxTurn = 2.0f, creepSpeed = 0.06f, reverseSpeed = 0.10f;
-    float accel = 0.5f, brake = 1.5f, turnAccel = 6.f, turnBrake = 15.f;
+    float accel = 0.5f, brake = 2.0f, turnAccel = 6.f, turnBrake = 15.f;
     float reverseBudget = 0.30f;                  // there is no sensor at the back
     // sensors
     uint16_t obstacleStopMm = 150, obstacleGoMm = 180, obstacleSlowMm = 400;
-    uint16_t cliffMm = 90;                        // floor is ~46 mm away along the sensor axis; calibrate
-    float sensorMaxAge = 0.20f, cliffClearTime = 0.30f;
+    uint16_t cliffMm = 100, cliffMinMm = 25;      // floor is ~64 mm away along the sensor axis; calibrate. Below the minimum something covers the sensor
+    float sensorMaxAge = 0.10f, quietTime = 1.0f, cliffClearTime = 0.30f;
     float linkTimeout = 0.50f, tipDeg = 25.f;
     // wheel controller, volts per m/s
     float kff = 22.f, kp = 20.f, ki = 60.f, deadVolts = 0.8f, maxVolts = 12.f;
@@ -26,6 +27,8 @@ struct Config {
     float battWarn = 12.4f, battNoDrive = 11.6f, battOff = 10.8f, battPresent = 6.f, battOffTime = 10.f;
     // head
     float headMin = -10.f, headMax = 30.f, headRate = 60.f;
+    // driving with something in the hands
+    float carrySpeed = 0.10f, carryTurn = 0.8f;
 };
 
 constexpr uint16_t RANGE_CLEAR = 8190;            // VL53L0X value for "nothing in range"
@@ -44,6 +47,7 @@ struct Inputs {
 struct Outputs {
     float left{0.f}, right{0.f};                  // motor duty, -1..1
     float headDeg{0.f};
+    UpperOutputs upper;
     bool powerOff{false};
 };
 
@@ -97,12 +101,14 @@ public:
     explicit Robot(Config c = {}) : cfg(c), reverseLeft_(c.reverseBudget) {}
     Config cfg;
     State state;
+    UpperBody upper;
     LightMode light{LightMode::Auto};
     uint8_t r{0}, g{0}, b{0};
 
     void command(const Command& k) {
-        state.seq = k.seq;
+        state.seq = k.seq; quiet_ = 0.f;
         switch (k.op) {
+            case Op::KeepAlive: break;
             case Op::Drive:
                 if (state.move == MoveState::Running) state.move = MoveState::Aborted;
                 wantV_ = k.a / 1000.f; wantW_ = k.b / 1000.f; driveAge_ = 0; break;
@@ -111,6 +117,10 @@ public:
             case Op::Light: light = k.light; r = k.r; g = k.g; b = k.bl; break;
             case Op::ClearFault: state.fault = Fault::None; left_.reset(); right_.reset(); break;
             case Op::Move: startMove(k.a / 1000.f, k.b / 10.f * float(M_PI) / 180.f); break;
+            case Op::Arm: upperCommand(upper.move(k.a, Pose(k.b))); break;
+            case Op::Hand: upperCommand(upper.hand(k.a, k.b / 100.f)); break;
+            case Op::Waist: upperCommand(upper.turn(k.a)); break;
+            case Op::Upper: upperCommand(k.a == 0 ? (upper.off(), true) : k.a == 1 ? upper.wake() : upper.park()); break;
         }
     }
 
@@ -135,9 +145,10 @@ public:
         if (empty_) flags |= BatteryEmpty;
 
         // --- what the phone wants
-        driveAge_ += dt;
-        if (!in.linked && linkedBefore_) stop();                    // the phone went away
-        linkedBefore_ = in.linked;
+        driveAge_ += dt; quiet_ += dt;
+        const bool alive = in.linked && quiet_ < cfg.quietTime;    // connected, and the app is not hanging
+        if (!alive && aliveBefore_) stop();                         // the phone went away; the arms stop and keep holding
+        aliveBefore_ = alive;
         float v = 0.f, w = 0.f;
         if (state.move == MoveState::Running) runMove(ds, da, dt, v, w);
         else if (driveAge_ <= cfg.linkTimeout) { v = wantV_; w = wantW_; }
@@ -146,7 +157,11 @@ public:
 
         // --- what the board allows. Nothing here depends on the phone.
         const bool wanted = v != 0.f || w != 0.f;
-        const bool stale = !fresh(in.front) || !fresh(in.cliffLeft) || !fresh(in.cliffRight);
+        if (!upper.parked()) {                                      // arms out or waist turned: stand still, or creep with a lifted toy
+            const bool creep = upper.carrying();
+            v = creep ? clampf(v, -cfg.carrySpeed, cfg.carrySpeed) : 0.f; w = creep ? clampf(w, -cfg.carryTurn, cfg.carryTurn) : 0.f;
+        }
+        const bool stale = !fresh(in.front) || !floorSeen(in.cliffLeft) || !floorSeen(in.cliffRight);
         if (stale) flags |= SensorFault;
         const bool edge = isCliff(in.cliffLeft) || isCliff(in.cliffRight);
         cliffHold_ = edge ? cfg.cliffClearTime : std::max(0.f, cliffHold_ - dt);
@@ -203,6 +218,18 @@ public:
         out.headDeg = head_;
         out.powerOff = offTime_ > cfg.battOffTime;
 
+        // --- waist and arms: only while the wheels stand still
+        const bool standing = v_ == 0.f && w_ == 0.f && std::fabs(left_.speed) < 0.01f && std::fabs(right_.speed) < 0.01f;
+        if (upper.mode == Upper::Ready) flags |= UpperReady;
+        if (upper.moving()) flags |= UpperMoving;
+        if (upper.parked()) flags |= UpperParked;
+        if (refused_) flags |= UpperRefused;
+        UpperBody::In u;
+        u.dt = dt; u.standing = standing; u.fault = state.fault != Fault::None; u.imu = in.imu; u.tiltDeg = in.tiltDeg; u.alive = alive;
+        u.floor = !(isCliff(in.cliffLeft) && isCliff(in.cliffRight)) && fresh(in.cliffLeft) && fresh(in.cliffRight);
+        u.batteryLow = flags & BatteryLow; u.batteryEmpty = empty_; u.charging = in.charging;
+        out.upper = upper.step(u);
+
         // --- report
         const float mv = (left_.speed + right_.speed) / 2.f, mw = (right_.speed - left_.speed) / cfg.track;
         if (std::fabs(mv) > 0.01f || std::fabs(mw) > 0.1f) flags |= Driving;
@@ -218,11 +245,13 @@ public:
 
 private:
     bool fresh(const Range& q) const { return q.age <= cfg.sensorMaxAge && q.mm != 0xFFFF; }
+    bool floorSeen(const Range& q) const { return fresh(q) && q.mm >= cfg.cliffMinMm; }     // a covered sensor is as bad as none
     // No echo from the floor counts as a drop: a very dark floor stops the robot, stairs never go unnoticed because of it.
     bool isCliff(const Range& q) const { return fresh(q) && q.mm > cfg.cliffMm; }
 
+    void upperCommand(bool ok) { refused_ = !ok; if (ok) upper.resume(); }
     void stop() {
-        wantV_ = wantW_ = 0.f;
+        wantV_ = wantW_ = 0.f; upper.freeze();
         if (state.move == MoveState::Running) state.move = MoveState::Aborted;
     }
     void startMove(float dist, float angle) {
@@ -245,9 +274,9 @@ private:
     }
 
     Wheel left_, right_;
-    float wantV_{0}, wantW_{0}, driveAge_{1e6f}, v_{0}, w_{0};
+    float wantV_{0}, wantW_{0}, driveAge_{1e6f}, quiet_{1e6f}, v_{0}, w_{0};
     float reverseLeft_, volts_{0}, offTime_{0}, cliffHold_{0}, tipTime_{0};
-    bool empty_{false}, blocked_{false}, linkedBefore_{false}, turning_{false};
+    bool empty_{false}, blocked_{false}, aliveBefore_{false}, turning_{false}, refused_{false};
     float remaining_{0}, moveTime_{0}, moveLimit_{0}, heldTime_{0};
     float head_{0}, headTarget_{0};
 };

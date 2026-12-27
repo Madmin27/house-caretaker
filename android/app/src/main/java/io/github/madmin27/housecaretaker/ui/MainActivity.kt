@@ -89,7 +89,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onPause() {
-        caretaker.link.drive(null)
+        caretaker.stop()
         caretaker.photos.camera = null
         super.onPause()
     }

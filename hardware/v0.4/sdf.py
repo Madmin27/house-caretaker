@@ -72,12 +72,12 @@ def build_part(f, bb, h):
     raise SystemExit("no valid mesh")
 
 def export(parts, pkl):
-    """parts: name -> (function, quantity, bounds, resolution, print rotation, material). *_right parts also get a mirrored *_left file."""
+    """parts: name -> (function, quantity, bounds, resolution, print rotation, material). *_left parts also get a mirrored *_right file."""
     import os, pickle
     os.makedirs("stl", exist_ok=True); O = {}
     for n, (f, qty, bb, h, rot, mt) in parts.items():
         print(n); m = build_part(f, bb, h); O[n] = to_trimesh(m); out = [(n, m.rotate(rot), qty)]
-        if n.endswith("_right"): out.append((n.replace("_right", "_left"), m.mirror((1, 0, 0)).rotate((rot[0], -rot[1], rot[2])), qty))
+        if n.endswith("_left"): out.append((n.replace("_left", "_right"), m.mirror((1, 0, 0)).rotate((rot[0], -rot[1], rot[2])), qty))
         for name, k, c in out:
             t = to_trimesh(k); t.apply_translation(-t.bounds[0]); t = save(t, f"stl/{name}_x{c}.stl"); low = t.triangles_center[:, 2] < .05
             print("  ", name, "print size", t.extents.round(1), "cm3", round(t.volume / 1000, 1), "bed contact cm2", round(t.area_faces[low].sum() / 100, 1))

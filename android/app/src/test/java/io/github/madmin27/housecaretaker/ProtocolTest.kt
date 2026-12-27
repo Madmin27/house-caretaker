@@ -15,11 +15,16 @@ class ProtocolTest {
         assertEquals("0500f4010000", hex(Command.Go(500).encode(256)))
         assertEquals("05000000" + "7cfc", hex(Command.Turn(-90).encode(0)))
         assertEquals("0607", hex(Command.ClearFault.encode(7)))
+        assertEquals("07010102", hex(Command.Arm(Side.RIGHT, Pose.REACH).encode(1)))
+        assertEquals("08020064", hex(Command.Hand(Side.LEFT, 150).encode(2)))
+        assertEquals("0903d3", hex(Command.Waist(-45).encode(3)))
+        assertEquals("0a0402", hex(Command.UpperBody(Upper.PARK).encode(4)))
+        assertEquals("0b05", hex(Command.KeepAlive.encode(5)))
     }
 
     @Test fun decodesState() {
         val d = ByteArray(20)
-        d[0] = 1; d[1] = 5; d[2] = 0x44; d[4] = 0x2C; d[5] = 0x33; d[6] = 70; d[7] = -10; d[8] = 0xFE.toByte(); d[9] = 0x1F
+        d[0] = Protocol.VERSION.toByte(); d[1] = 5; d[2] = 0x44; d[4] = 0x2C; d[5] = 0x33; d[6] = 70; d[7] = -10; d[8] = 0xFE.toByte(); d[9] = 0x1F
         d[10] = 0xFF.toByte(); d[11] = 0xFF.toByte(); d[14] = 0x9C.toByte(); d[15] = 0xFF.toByte(); d[18] = 2; d[19] = 1
         val s = RobotState.decode(d)!!
         assertEquals(13100, s.batteryMv); assertEquals(-10, s.headDegrees); assertEquals(-100, s.speedMmS)
@@ -30,7 +35,7 @@ class ProtocolTest {
 
     @Test fun rejectsOtherVersionsAndSizes() {
         assertNull(RobotState.decode(ByteArray(20))); assertNull(RobotState.decode(ByteArray(19) { 1 }))
-        val d = ByteArray(20); d[0] = 1; d[18] = 99; d[19] = 99
+        val d = ByteArray(20); d[0] = Protocol.VERSION.toByte(); d[18] = 99; d[19] = 99
         assertEquals(Fault.UNKNOWN, RobotState.decode(d)!!.fault)
     }
 }

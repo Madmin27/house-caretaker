@@ -51,7 +51,12 @@ class Caretaker(private val context: Context) {
     private fun say(id: Int, vararg args: Any) = say(text(id, *args))
 
     // ---------------------------------------------------------------- talking
+    /** Stops the wheels, the waist and the arms at once. */
+    fun stop() { link.drive(null); link.send(Command.Stop) }
+
     fun listen() {
+        val s = link.state.value
+        if (s != null && (s.move == MoveState.RUNNING || s.upperMoving)) { stop(); talk?.cancel(); return say(R.string.say_ok) }   // a tap on the face stops a movement
         if (talk?.isActive == true) return
         talk = scope.launch {
             speaker.quiet()
@@ -152,16 +157,25 @@ class Caretaker(private val context: Context) {
         }
         _mood.value = if (a == Alert.ALARM_SOUND) Mood.ALERT else Mood.WORRIED
         _caption.value = t
+        if (a == Alert.ALARM_SOUND || a == Alert.CRYING) stop()                               // no driving, no noise near a baby
         when (a) {
             Alert.ALARM_SOUND -> link.send(Command.Light(LightMode.ALARM))
-            Alert.CRYING -> link.send(Command.Light(LightMode.BREATHE, 255, 120, 40))      // no driving, no noise near a baby
+            Alert.CRYING -> link.send(Command.Light(LightMode.BREATHE, 255, 120, 40))
             else -> Unit
         }
         calm?.cancel()
         calm = scope.launch { delay(60_000); _mood.value = Mood.HAPPY; _caption.value = ""; link.send(Command.Light(LightMode.AUTO)) }
         notifier.here(10 + a.ordinal, t)
         val o = settings.options.value
-        scope.launch { notifier.away(o, t, a == Alert.ALARM_SOUND || a == Alert.CRYING) }   // the words first, the picture after them
+        scope.launch {                                                                       // the words first, the picture after them
+            val urgent = a == Alert.ALARM_SOUND || a == Alert.CRYING
+            val since = SystemClock.elapsedRealtime()
+            var sent = notifier.away(o, t, urgent)
+            while (!sent && settings.options.value.pushReady && SystemClock.elapsedRealtime() - since < 6 * 3600_000L) {   // no internet: keep trying
+                delay(45_000)
+                sent = notifier.away(settings.options.value, text(R.string.alert_late, (SystemClock.elapsedRealtime() - since) / 60_000, t), urgent)
+            }
+        }
         if (o.pushPhoto && o.pushReady && (a == Alert.ALARM_SOUND || a == Alert.CRYING)) photos.take()?.let { notifier.away(o, t, false, it) }
     }
 

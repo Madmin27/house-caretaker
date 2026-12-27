@@ -4,7 +4,7 @@ import java.util.UUID
 
 /** Messages between the phone and the board. The same definitions are in firmware/lib/core/protocol.h and docs/protocol.md. */
 object Protocol {
-    const val VERSION = 1
+    const val VERSION = 2
     val SERVICE: UUID = UUID.fromString("7a1e0001-5c3b-4e0a-9d42-6f1c8b2d9e10")
     val COMMAND: UUID = UUID.fromString("7a1e0002-5c3b-4e0a-9d42-6f1c8b2d9e10")
     val STATE: UUID = UUID.fromString("7a1e0003-5c3b-4e0a-9d42-6f1c8b2d9e10")
@@ -14,6 +14,9 @@ object Protocol {
 }
 
 enum class LightMode { AUTO, SOLID, BREATHE, ALARM }
+enum class Side { LEFT, RIGHT }                      // the robot's own left and right
+enum class Pose { REST, LIFT, REACH, DROP, RAISE }
+enum class Upper { OFF, ON, PARK }
 enum class MoveState { IDLE, RUNNING, DONE, ABORTED }
 enum class Fault { NONE, STALL, ENCODER, TIPPED, UNKNOWN }
 
@@ -26,6 +29,13 @@ sealed interface Command {
     data class Go(val mm: Int) : Command
     data class Turn(val degrees: Int) : Command
     data object ClearFault : Command
+    data class Arm(val side: Side, val pose: Pose) : Command
+    data class Hand(val side: Side, val percentOpen: Int) : Command
+    data class Waist(val degrees: Int) : Command          // positive = to the robot's left
+    data class UpperBody(val mode: Upper) : Command
+
+    /** Sent while nothing else is: the board stops every movement after one second of silence. */
+    data object KeepAlive : Command
 
     fun encode(seq: Int): ByteArray {
         fun frame(op: Int, vararg rest: Int) = byteArrayOf(op.toByte(), seq.toByte(), *ByteArray(rest.size) { rest[it].toByte() })
@@ -42,6 +52,11 @@ sealed interface Command {
             is Go -> two(5, mm, 0)
             is Turn -> two(5, 0, degrees * 10)
             ClearFault -> frame(6)
+            is Arm -> frame(7, side.ordinal, pose.ordinal)
+            is Hand -> frame(8, side.ordinal, percentOpen.coerceIn(0, 100))
+            is Waist -> frame(9, degrees.coerceIn(-88, 88))
+            is UpperBody -> frame(10, mode.ordinal)
+            KeepAlive -> frame(11)
         }
     }
 }
@@ -70,6 +85,10 @@ data class RobotState(
     val driving get() = has(7)
     val reverseLimit get() = has(8)
     val batteryUnknown get() = has(11)
+    val upperReady get() = has(12)
+    val upperMoving get() = has(13)
+    val upperParked get() = has(14)
+    val upperRefused get() = has(15)
 
     companion object {
         /** Returns null for a message of another protocol version or size. */

@@ -1,12 +1,12 @@
-# Arms v0.4, real dimensions in mm, in the frame of the upper body (turret.py). Right arm; the left one is its mirror image.
+# Arms v0.4, real dimensions in mm, in the frame of the upper body (turret.py). Left arm; the right one is its mirror image.
 # Local axes of a link: x along the link (a), y towards its underside (b), z = world x (away from the body).
 # Joints: shoulder MG996R in the torso, elbow and hand MG90S. Run this file to write stl/arm_*.stl and arms.pkl.
 from sdf import *
 from base import slab, mx, cut, rrect, rounded
-from turret import SY, SZ, SEAT
+from turret import SY, SZ, SEAT, TOP, HORN_GAP
 import numpy as np
 
-HORN = SEAT + 14.5            # outer face of the shoulder horn
+HORN = SEAT + TOP + HORN_GAP            # outer face of the shoulder horn
 X0, X1 = 110., 139.           # upper arm, inner and outer face
 UL = 95.                      # shoulder to elbow
 EAR = X0 + 22.                # underside of the elbow servo ears
@@ -39,7 +39,8 @@ def upper_arm(p):
     d = cut(d, box3(p, UL - 17.2, UL + 6.2, -6.4, 6.4, X0 + 3, 200), box3(p, UL - 22.2, UL + 11.2, -6.4, 6.4, EAR, 200))   # elbow servo
     for a in (UL - 19.4, UL + 8.6): d = cut(d, cylz(p, a, 0, .8, EAR - 12, EAR + 1))
     d = cut(d, cylz(p, UL, 0, 4.2, X0 - 1, X0 + 3.1))                                                          # trunnion of the forearm
-    return cut(d, box3(p, UL - 27, UL - 17, -2.5, 2.5, X0 + 6, X0 + 11), cyly(p, UL - 24, X0 + 8.5, 2.8, 0, 20))       # cable
+    d = cut(d, box3(p, UL - 27, UL - 17, -2.8, 2.8, X0 + 4, X0 + 13), box3(p, UL - 27, UL - 21, 0, 20, X0 + 4, X0 + 13), box3(p, UL + 5.5, UL + 9.5, 0, 20, X0 + 4, X0 + 10))       # cable, whichever end it comes out of
+    return cut(d, box3(p, UL - 18.6, UL + 7.6, -2.3, 2.3, X0 + 4, 200))                                        # room for the flat cable while the servo goes in
 
 def hand(p):   # forearm and hand housing in one
     d = box3(p, 18, 61, -11, 16.5, HX0, HX1, 6.)
@@ -50,7 +51,7 @@ def hand(p):   # forearm and hand housing in one
     for a in (FA - 19.4, FA + 8.6): d = cut(d, cyly(p, a, zs, .8, -5, 7))
     d = U(d, cyly(p, FA, XC - PV, 4.8, -12.6, 0)); d = cut(d, cyly(p, FA, XC - PV, 1.25, -20, 6))              # pivot of the other finger
     for b in (-6.5, 11): d = cut(d, cylz(p, 21.5, b, 1.25, Q0 - 12, 200))
-    d = cut(d, box3(p, 10, FA - 15, 5, 11, zs - 3, zs + 3))                                                    # cable
+    d = cut(d, box3(p, 10, FA - 15, 5.2, 10.8, zs - 4.5, zs + 4.5), box3(p, FA + 5, FA + 20, 7.5, 13.5, zs - 3, zs + 3), box3(p, FA - 18.6, FA + 7.6, -20, 13.5, zs - 2.3, zs + 2.3))                                                    # cable
     return ss(d, mx(np.abs(np.abs(p.z - XC) - 14) - .8, slab(p.x, 30, 56), 15.5 - p.y), .6)
 
 def elbow_plate(p):
@@ -96,7 +97,7 @@ PARTS = {
 }
 SHARED = {"arm_pad_TPU": (pad, (21, 60, -4, 9, -10, 20), .35, (-90, 0, 0), "rubber")}
 
-# ---------------------------------------------------------------- the right arm in the world; angles in degrees, 0 = forwards, 90 = up
+# ---------------------------------------------------------------- the left arm in the world; angles in degrees, 0 = forwards, 90 = up
 def link(m, ang, y, z):
     c, s = np.cos(np.radians(ang)), np.sin(np.radians(ang))
     return m.transform(np.array([[0, 0, 1, 0], [-c, -s, 0, y], [s, -c, 0, z]]))
@@ -106,8 +107,8 @@ def in_hand(m, driven, f):    # finger frame (u, v, w) to hand frame (a, b, z), 
     return m.transform(np.array([[c, -s * k, 0, 0], [s * k, c, 0, 0], [0, 0, 1, 0]])).transform(np.array([[1, 0, 0, FA], [0, 0, -1, 0], [0, 1, 0, XC + k * PV]]))
 def arm(M, up, fore, f):      # M: solids by name. The follower is modelled with v outwards, so it is flipped here.
     y, z = elbow(up); H = lambda m: link(m, fore, y, z); flip = lambda m: m.mirror((0, 1, 0)); soft = M["arm_pad_TPU"].translate((0, -2.5, 0))
-    return {"upper_arm": link(M["arm_upper_right"], up, SY, SZ), "hand": H(M["arm_hand_right"]), "elbow_plate": H(M["arm_elbow_plate_right"]),
-            "finger_out": H(in_hand(M["arm_finger_driven_right"], True, f)), "finger_in": H(in_hand(flip(M["arm_finger_follower_right"]), False, f)),
+    return {"upper_arm": link(M["arm_upper_left"], up, SY, SZ), "hand": H(M["arm_hand_left"]), "elbow_plate": H(M["arm_elbow_plate_left"]),
+            "finger_out": H(in_hand(M["arm_finger_driven_left"], True, f)), "finger_in": H(in_hand(flip(M["arm_finger_follower_left"]), False, f)),
             "pads": H(in_hand(soft, True, f)) + H(in_hand(flip(soft), False, f))}
 # (shoulder, forearm, finger opening); big: a 40 mm toy
 POSES = {"rest": (4., 82., SHUT), "reach": (-29., -30., OPEN), "grab": (-29., -30., 6.), "lift": (20., 15., 6.), "drop": (32., -12., OPEN),
@@ -115,6 +116,6 @@ POSES = {"rest": (4., 82., SHUT), "reach": (-29., -30., OPEN), "grab": (-29., -3
 
 if __name__ == "__main__":
     P2 = {}
-    for n, (f, bb, h, rot, mt) in PARTS.items(): P2[n + "_right"] = (f, 1, bb, h, rot, mt)
+    for n, (f, bb, h, rot, mt) in PARTS.items(): P2[n + "_left"] = (f, 1, bb, h, rot, mt)
     for n, (f, bb, h, rot, mt) in SHARED.items(): P2[n] = (f, 4, bb, h, rot, mt)
     export(P2, "arms.pkl")

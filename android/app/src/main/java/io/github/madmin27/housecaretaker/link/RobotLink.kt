@@ -46,7 +46,11 @@ class RobotLink(private val context: Context, private val scope: CoroutineScope)
     @Volatile private var wrongVersion = false
     private var job: Job? = null
 
-    fun start() { if (job?.isActive != true) job = scope.launch(Dispatchers.Default) { run() } }
+    fun start() {
+        if (job?.isActive == true) return
+        job = scope.launch(Dispatchers.Default) { run() }
+        scope.launch { while (true) { uiSeen = SystemClock.elapsedRealtime(); delay(200) } }
+    }
 
     /** Queues a command. Returns the number the board will report back, or null when there is no connection. */
     fun send(c: Command): Int? {
@@ -71,6 +75,11 @@ class RobotLink(private val context: Context, private val scope: CoroutineScope)
             runCatching { d.javaClass.getMethod("removeBond").invoke(d) }.onFailure { Log.w(TAG, "could not remove the pairing", it) }
         }
     }
+
+    @Volatile private var uiSeen = 0L
+
+    /** Beats on the main thread. When the app hangs, the board hears nothing more and stops the robot. */
+    private fun uiAlive() = SystemClock.elapsedRealtime() - uiSeen < 800
 
     private fun permitted(): Boolean {
         val need = if (Build.VERSION.SDK_INT >= 31) listOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
@@ -153,11 +162,17 @@ class RobotLink(private val context: Context, private val scope: CoroutineScope)
             _status.value = LinkStatus.CONNECTED
 
             var nextDrive = 0L
+            var nextSign = 0L
             while (true) {
                 val now = SystemClock.elapsedRealtime()
                 check(now - lastState < 3000) { "the robot went silent" }
                 val d = drive
-                val frame = queue.poll() ?: if (d != null && now >= nextDrive) { nextDrive = now + 100; d.encode(seq.incrementAndGet() and 0xFF) } else null
+                val frame = queue.poll() ?: when {
+                    d != null -> if (now >= nextDrive) { nextDrive = now + 100; d.encode(seq.incrementAndGet() and 0xFF) } else null
+                    now >= nextSign && uiAlive() -> Command.KeepAlive.encode(seq.get() and 0xFF)      // the number stays, so that nobody waits for it
+                    else -> null
+                }
+                if (frame != null) nextSign = now + 250
                 if (frame != null) operation { write(gatt, command, frame) }
                 else when (val e = withTimeoutOrNull(if (d != null) 30 else 200) { events.receive() }) {
                     is Event.Connection -> check(e.up) { "disconnected" }

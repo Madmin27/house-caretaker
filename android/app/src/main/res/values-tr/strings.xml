@@ -79,4 +79,5 @@
     <string name="settings_photos">Fotoğraflar bu telefonda, uygulamanın kendi klasöründe kalır. Son 50 tanesi saklanır.</string>
     <string name="settings_delete_photos">Fotoğrafları sil (%1$d)</string>
     <string name="settings_forget">Robotu unut</string>
+    <string name="alert_late">%1$d dk önce: %2$s</string>
 </resources>
