@@ -3,7 +3,9 @@
 A physics model (MuJoCo) of the robot, built from the printable meshes and their masses. The wheels, the waist and the arms are
 driven by the **unchanged decision code of the board** (`firmware/lib/core`), which gets the same Bluetooth messages as from the phone.
 
-[Watch the video](../docs/images/simulation.mp4)
+[![Physics simulation](../docs/images/simulation.gif)](../docs/images/simulation.mp4)
+
+[Sharper video, 53 s](../docs/images/simulation.mp4)
 
 | File | Purpose |
 |---|---|
