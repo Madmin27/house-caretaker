@@ -9,6 +9,7 @@
 #include <esp_sleep.h>
 #include <esp_task_wdt.h>
 
+#include "listen.h"
 #include "pins.h"
 #include "robot.h"
 
@@ -19,13 +20,15 @@ static portMUX_TYPE lock = portMUX_INITIALIZER_UNLOCKED;
 
 // ------------------------------------------------------------------ motors and servo
 constexpr int PWM_HZ = 20000, PWM_BITS = 10, PWM_MAX = (1 << PWM_BITS) - 1;
-constexpr int SERVO_CHANNEL = 4, SERVO_BITS = 14;
+constexpr int SERVO_CHANNEL = 4, FOOT_CHANNEL = 5, SERVO_BITS = 14;        // channels 4 to 6, 50 Hz
 
 static void motorsBegin() {
     const int pin[4] = {PIN_LEFT_IN1, PIN_LEFT_IN2, PIN_RIGHT_IN1, PIN_RIGHT_IN2};
     for (int c = 0; c < 4; c++) { ledcSetup(c, PWM_HZ, PWM_BITS); ledcAttachPin(pin[c], c); ledcWrite(c, 0); }
     ledcSetup(SERVO_CHANNEL, 50, SERVO_BITS);
     ledcAttachPin(PIN_SERVO, SERVO_CHANNEL);
+    const int foot[2] = {PIN_FOOT_LEFT, PIN_FOOT_RIGHT};
+    for (int i = 0; i < 2; i++) { ledcSetup(FOOT_CHANNEL + i, 50, SERVO_BITS); ledcAttachPin(foot[i], FOOT_CHANNEL + i); ledcWrite(FOOT_CHANNEL + i, 0); }
 }
 // DRV8871: both inputs high brakes, so the PWM alternates between driving and braking.
 static void motorWrite(int channel, float duty, bool reversed) {
@@ -39,6 +42,13 @@ static void motorsOff() { for (int c = 0; c < 4; c++) ledcWrite(c, 0); }
 static void servoWrite(float deg) {
     const float us = constrain(SERVO_CENTRE_US + deg * SERVO_US_PER_DEG, 900.f, 2100.f);
     ledcWrite(SERVO_CHANNEL, uint32_t(us / 20000.f * (1 << SERVO_BITS)));
+}
+
+static void feetWrite(float deg, bool on) {                          // deg: 90 folded away, 0 down
+    for (int i = 0; i < 2; i++) {
+        const float us = constrain(FOOT_FOLDED_US[i] + (90.f - deg) * FOOT_US_PER_DEG[i], 600.f, 2400.f);
+        ledcWrite(FOOT_CHANNEL + i, on ? uint32_t(us / 20000.f * (1 << SERVO_BITS)) : 0);
+    }
 }
 
 // ------------------------------------------------------------------ waist and arms: PCA9685 on its own bus.
@@ -103,18 +113,19 @@ static int32_t encoderDelta(pcnt_unit_t unit, bool reversed) {
 
 // ------------------------------------------------------------------ distance sensors and IMU, in their own task.
 // If the bus hangs, the readings grow old and robot.h stops the robot.
-struct Shared { uint16_t mm[3] = {0xFFFF, 0xFFFF, 0xFFFF}; uint32_t at[3] = {0, 0, 0}; bool imu = false; float tilt = 0; };
+struct Shared { uint16_t mm[3] = {0xFFFF, 0xFFFF, 0xFFFF}; uint32_t at[3] = {0, 0, 0}; bool imu = false; float tilt = 0, yaw = 0; };
 static Shared shared;
 
 static bool imuWrite(uint8_t reg, uint8_t v) { Wire.beginTransmission(0x68); Wire.write(reg); Wire.write(v); return Wire.endTransmission() == 0; }
-static bool imuTilt(float& tilt) {                                  // MPU-6050 family, Z axis up
+static bool imuRead(float& tilt, float& yaw) {                       // MPU-6050 family, Z axis up
     Wire.beginTransmission(0x68); Wire.write(0x3B);
-    if (Wire.endTransmission(false) != 0 || Wire.requestFrom(0x68, 6) != 6) return false;
-    float a[3];
-    for (float& k : a) { const int hi = Wire.read(), lo = Wire.read(); k = int16_t(hi << 8 | lo) / 16384.f; }
-    const float n = sqrtf(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]);
+    if (Wire.endTransmission(false) != 0 || Wire.requestFrom(0x68, 14) != 14) return false;
+    int16_t w[7];
+    for (int16_t& k : w) { const int hi = Wire.read(), lo = Wire.read(); k = int16_t(hi << 8 | lo); }
+    yaw = w[6] / 131.f * float(M_PI) / 180.f;                       // 250 degrees per second range
+    const float x = w[0] / 16384.f, y = w[1] / 16384.f, z = w[2] / 16384.f, n = sqrtf(x * x + y * y + z * z);
     if (n < 0.5f || n > 1.6f) return true;                          // bump: keep the previous angle
-    tilt = acosf(constrain(a[2] / n, -1.f, 1.f)) * 57.29578f;
+    tilt = acosf(constrain(z / n, -1.f, 1.f)) * 57.29578f;
     return true;
 }
 
@@ -123,7 +134,7 @@ static void sensorTask(void*) {
     const int xshut[3] = {PIN_XSHUT_FRONT, PIN_XSHUT_LEFT, PIN_XSHUT_RIGHT};
     bool ok[3] = {false, false, false};
     uint32_t started = 0;
-    float tilt = 0;
+    float tilt = 0, yaw = 0;
     Wire.begin(PIN_SDA, PIN_SCL, 400000);
     Wire.setTimeOut(20);
     for (;;) {
@@ -152,8 +163,8 @@ static void sensorTask(void*) {
             if (tof[i].timeoutOccurred() || tof[i].last_status != 0) continue;
             portENTER_CRITICAL(&lock); shared.mm[i] = mm; shared.at[i] = millis(); portEXIT_CRITICAL(&lock);
         }
-        const bool imu = imuTilt(tilt);
-        portENTER_CRITICAL(&lock); shared.imu = imu; shared.tilt = tilt; portEXIT_CRITICAL(&lock);
+        const bool imu = imuRead(tilt, yaw);
+        portENTER_CRITICAL(&lock); shared.imu = imu; shared.tilt = tilt; shared.yaw = yaw; portEXIT_CRITICAL(&lock);
         delay(5);
     }
 }
@@ -161,7 +172,7 @@ static void sensorTask(void*) {
 // ------------------------------------------------------------------ Bluetooth
 static QueueHandle_t commands;
 static volatile bool linked = false;
-static NimBLECharacteristic* stateChar;
+static NimBLECharacteristic *stateChar, *heardChar;
 static uint32_t passkey;
 
 struct ServerEvents : NimBLEServerCallbacks {
@@ -196,6 +207,7 @@ static void bluetoothBegin() {
     sv->createCharacteristic(COMMAND_UUID, NIMBLE_PROPERTY::WRITE | NIMBLE_PROPERTY::WRITE_NR | NIMBLE_PROPERTY::WRITE_ENC | NIMBLE_PROPERTY::WRITE_AUTHEN, 20)
         ->setCallbacks(new CommandEvents());
     stateChar = sv->createCharacteristic(STATE_UUID, NIMBLE_PROPERTY::READ | NIMBLE_PROPERTY::NOTIFY | NIMBLE_PROPERTY::READ_ENC | NIMBLE_PROPERTY::READ_AUTHEN, STATE_SIZE);
+    heardChar = sv->createCharacteristic(HEARD_UUID, NIMBLE_PROPERTY::READ | NIMBLE_PROPERTY::NOTIFY | NIMBLE_PROPERTY::READ_ENC | NIMBLE_PROPERTY::READ_AUTHEN, HEARD_SIZE);
     s->start();
     NimBLEAdvertising* a = NimBLEDevice::getAdvertising();
     a->addServiceUUID(SERVICE_UUID);
@@ -244,13 +256,14 @@ void setup() {
     motorsBegin();                                                      // first of all, so nothing moves
     Serial.begin(115200);
     pinMode(PIN_BOOT, INPUT_PULLUP); pinMode(PIN_CHARGE, INPUT);
-    analogSetPinAttenuation(PIN_BATTERY, ADC_11db);
+    analogSetPinAttenuation(PIN_BATTERY, ADC_11db); analogSetPinAttenuation(PIN_CHARGE, ADC_11db);
     encoderBegin(PCNT_UNIT_0, PIN_ENC_LEFT_A, PIN_ENC_LEFT_B);
     encoderBegin(PCNT_UNIT_1, PIN_ENC_RIGHT_A, PIN_ENC_RIGHT_B);
     leds.begin(); leds.setBrightness(80); leds.show();
     commands = xQueueCreate(16, sizeof(Command));
     xTaskCreatePinnedToCore(sensorTask, "sensors", 6144, nullptr, 3, nullptr, 0);
     bluetoothBegin();
+    listenBegin();
     esp_task_wdt_init(1, true);                                         // a stuck control loop restarts the board
     esp_task_wdt_add(nullptr);
 }
@@ -272,21 +285,39 @@ void loop() {
     const uint32_t now = millis();
     Range* q[3] = {&in.front, &in.cliffLeft, &in.cliffRight};
     for (int i = 0; i < 3; i++) if (s.at[i] != 0) { q[i]->mm = s.mm[i]; q[i]->age = int32_t(now - s.at[i]) / 1000.f; }
-    in.imu = s.imu; in.tiltDeg = s.tilt;
+    in.imu = s.imu; in.tiltDeg = s.tilt; in.yawRate = s.yaw;
     in.battery = analogReadMilliVolts(PIN_BATTERY) * BATTERY_DIVIDER / 1000.f;
-    in.charging = digitalRead(PIN_CHARGE) == HIGH;
+    const float input = analogReadMilliVolts(PIN_CHARGE) * CHARGE_DIVIDER / 1000.f;
+    in.charging = input > CHARGE_VOLTS; in.touch = input > TOUCH_VOLTS;
     in.linked = linked;
 
     const Outputs out = robot.step(in);
     if (out.powerOff) {                                                 // protect the empty battery
-        motorsOff(); digitalWrite(PIN_SERVOS_OFF, HIGH); leds.clear(); leds.show(); ledcWrite(SERVO_CHANNEL, 0);
+        motorsOff(); digitalWrite(PIN_SERVOS_OFF, HIGH); leds.clear(); leds.show(); ledcWrite(SERVO_CHANNEL, 0); feetWrite(0, false);
         esp_sleep_enable_ext0_wakeup(gpio_num_t(PIN_CHARGE), 1);        // wake up when the charger is connected
         esp_deep_sleep_start();
     }
     motorWrite(0, out.left, LEFT_MOTOR_REVERSED);
     motorWrite(2, out.right, RIGHT_MOTOR_REVERSED);
     servoWrite(out.headDeg);
+    feetWrite(out.footDeg, out.feetOn);
     upperWrite(out.upper);
+
+    // What the board heard. It works without the phone: lights at once, and the message waits until a phone is connected.
+    static HeardEvent heard;
+    static uint32_t heardAt = 0;
+    const Heard h = listenPoll();
+    if (h != Heard::Nothing) {
+        heard.kind = h; heard.number = heard.number == 255 ? 1 : heard.number + 1; heardAt = now;
+        if (h == Heard::Alarm) robot.light = LightMode::Alarm;          // red blinking, until the phone sends another light command
+        Serial.printf("heard: %u\n", unsigned(h));
+    }
+    if (tick % 50 == 0 || h != Heard::Nothing) {
+        heard.ears = listenReady(); heard.secondsAgo = uint16_t(std::min<uint32_t>(0xFFFF, (now - heardAt) / 1000));
+        uint8_t buf[HEARD_SIZE]; encode(heard, buf);
+        heardChar->setValue(buf, HEARD_SIZE);
+        if (linked && h != Heard::Nothing) heardChar->notify();
+    }
 
     if (tick % 5 == 0) {
         uint8_t buf[STATE_SIZE]; encode(robot.state, buf);

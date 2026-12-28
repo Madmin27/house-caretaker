@@ -14,7 +14,7 @@ struct Sim {
     float wall{1e9f}, edge{1e9f};      // positions along x of an obstacle and of a stair edge
     float sensorDelay{0.06f};          // worst case age of a distance reading
     float hist[64]{}; int n{0};
-    Sim() { in.battery = 13.1f; in.linked = true; in.dt = 0.02f; in.front.mm = RANGE_CLEAR; in.front.age = in.cliffLeft.age = in.cliffRight.age = 0; in.cliffLeft.mm = in.cliffRight.mm = 64; }
+    Sim() { in.battery = 13.1f; in.linked = true; in.dt = 0.02f; in.front.mm = RANGE_CLEAR; in.front.age = in.cliffLeft.age = in.cliffRight.age = 0; in.cliffLeft.mm = in.cliffRight.mm = 77; }
     static Command cmd(Op op, int a = 0, int b = 0) { Command c; c.op = op; c.a = a; c.b = b; c.seq = 7; return c; }
     void step(bool autoSense = true) {
         const float dt = in.dt, perCount = 2 * float(M_PI) * r.cfg.wheelRadius / r.cfg.countsPerRev;
@@ -22,7 +22,7 @@ struct Sim {
         if (autoSense) {
             float gap = (wall - (seen + 0.049f)) * 1000;      // front face is 49 mm ahead of the axle
             in.front.mm = gap > 2000 ? RANGE_CLEAR : uint16_t(std::max(0.f, gap));
-            uint16_t c = seen + 0.078f > edge ? 240 : 64; in.cliffLeft.mm = in.cliffRight.mm = c;
+            uint16_t c = seen + 0.078f > edge ? 253 : 77; in.cliffLeft.mm = in.cliffRight.mm = c;
         }
         if (alive && n % 12 == 1) r.command(cmd(Op::KeepAlive));
         out = r.step(in);
@@ -107,7 +107,7 @@ int main() {
     { Sim s; s.in.imu = true; s.run(.2f); up(s, Op::Upper, 1); s.run(.5f); CHECK(s.out.upper.elbowsOn && !s.out.upper.shouldersOn && !s.out.upper.waistOn); s.run(1); CHECK(s.out.upper.shouldersOn && !s.flag(UpperReady)); s.run(3); CHECK(s.flag(UpperReady) && s.flag(UpperParked) && s.out.upper.waistOn); }
     { Sim s; ready(s); CHECK(!up(s, Op::Arm, 0, 2));                                                // looking ahead: not down
       up(s, Op::Waist, 30); s.run(3); CHECK(std::fabs(s.out.upper.waist - 30) < .1f); CHECK(!up(s, Op::Arm, 1, 2)); CHECK(up(s, Op::Arm, 0, 2));   // only the arm on that side
-      s.run(6); CHECK(s.r.upper.arm[0].at(Pose::Reach)); CHECK(std::fabs(s.out.upper.shoulder[0] + 29) < .1f && std::fabs(s.out.upper.elbow[0] + 1) < .1f);
+      s.run(6); CHECK(s.r.upper.arm[0].at(Pose::Reach)); CHECK(std::fabs(s.out.upper.shoulder[0] + 33) < .1f && std::fabs(s.out.upper.elbow[0] + 1) < .1f);
       CHECK(!up(s, Op::Waist, 0)); s.drive(1, 200); CHECK(s.travelled < .001f);                      // arm down: no turning, no driving
       CHECK(up(s, Op::Hand, 0, 100)); s.run(1); CHECK(s.out.upper.hand[0] == 20.f); up(s, Op::Hand, 0, 50); s.run(1);
       up(s, Op::Arm, 0, 1); s.run(3); CHECK(s.r.upper.arm[0].at(Pose::Lift) && std::fabs(s.out.upper.hand[0] - 6.5f) < .1f);   // keeps holding
@@ -119,7 +119,7 @@ int main() {
     { Sim s; ready(s); s.in.imu = true; up(s, Op::Waist, 40); s.run(1); s.in.tiltDeg = 50; s.run(.3f); CHECK(!s.out.upper.waistOn && !s.out.upper.shouldersOn); }   // tipped: let go
     { Sim s; ready(s); s.drive(1, 200); s.r.command(Sim::cmd(Op::Drive, 200)); up(s, Op::Waist, 40); s.step(); CHECK(s.out.upper.waist == 0.f); s.run(4); CHECK(std::fabs(s.vl) < .005f && std::fabs(s.out.upper.waist - 40) < .1f); }   // brakes first, then turns
     { Sim s; ready(s); up(s, Op::Arm, 0, 4); s.run(3); CHECK(up(s, Op::Hand, 0, 100)); s.run(1); CHECK(s.out.upper.hand[0] == 20.f); up(s, Op::Arm, 0, 0); float worst = -99; s.run(4, [&] { if (!s.r.upper.arm[0].at(Pose::Raise)) worst = std::max(worst, s.out.upper.hand[0]); }); CHECK(worst < -6.f); CHECK(s.r.upper.arm[0].at(Pose::Rest)); }   // closes before it passes the phone
-    { Sim s; for (int i = 0; i < 100; i++) { s.r.command(Sim::cmd(Op::Drive, 200)); s.in.cliffLeft.mm = 5; s.in.cliffRight.mm = 64; s.in.front.mm = RANGE_CLEAR; s.step(false); } CHECK(s.travelled < .001f && s.flag(SensorFault)); }   // something covers a floor sensor
+    { Sim s; for (int i = 0; i < 100; i++) { s.r.command(Sim::cmd(Op::Drive, 200)); s.in.cliffLeft.mm = 5; s.in.cliffRight.mm = 77; s.in.front.mm = RANGE_CLEAR; s.step(false); } CHECK(s.travelled < .001f && s.flag(SensorFault)); }   // something covers a floor sensor
     { Sim s; s.r.command(Sim::cmd(Op::Move, 1000)); s.run(1.5f); s.alive = false; s.run(3); CHECK(s.r.state.move == MoveState::Aborted && std::fabs(s.vl) < .005f && s.x < .6f); }   // the app hangs during a move
     { Sim s; ready(s); up(s, Op::Waist, 30); s.run(3); up(s, Op::Arm, 0, 2); s.run(1.2f); s.alive = false; s.run(1.2f); const float a = s.out.upper.shoulder[0]; s.run(5); CHECK(a == s.out.upper.shoulder[0] && s.out.upper.shouldersOn); s.run(60); CHECK(!s.out.upper.shouldersOn); }   // hold, and after a minute let go
     { Sim s; ready(s); up(s, Op::Arm, 0, 1); s.run(3); for (int i = 0; i < 50; i++) { s.r.command(Sim::cmd(Op::KeepAlive)); s.in.cliffLeft.mm = s.in.cliffRight.mm = 400; s.step(false); }
@@ -153,5 +153,18 @@ int main() {
       }
       (void)lx; CHECK(!bad); CHECK(reached > 1000 && turned > 1000);
     }
+    // ---------------------------------------------------------------- charging feet: down only for the dock
+    { Sim s; s.run(1.2f); CHECK(s.out.footDeg == 90.f && !s.out.feetOn); s.drive(1, 200); CHECK(s.out.footDeg == 90.f && s.travelled > .1f);      // folded after a start, driving does not touch them
+      s.run(1); const float x0 = s.x; bool early = false; s.r.command(Sim::cmd(Op::Dock, 1));
+      s.run(9, [&] { s.in.touch = s.x <= x0 - .2f; if (s.out.footDeg > 0.f && std::fabs(s.x - x0) > .002f) early = true; });
+      CHECK(!early && s.r.state.move == MoveState::Done && s.out.footDeg == 0.f && !s.flag(Charging));                                         // the dock waits at 4 V: arrived, but not charging
+      s.r.command(Sim::cmd(Op::Move, 200)); const float x1 = s.x; early = false; s.run(5, [&] { s.in.touch = s.x < x1 + .01f; if (s.out.footDeg < 90.f && s.x > x1 + .002f) early = true; });
+      CHECK(!early && s.r.state.move == MoveState::Done && s.out.footDeg == 90.f); }
+    { Sim s; s.in.charging = true; s.run(3); CHECK(s.out.footDeg == 0.f); }                                                                   // starts on the dock: leaves the feet alone
+    { Sim s; s.run(1.2f); s.in.charging = true; s.run(3); CHECK(s.out.footDeg == 90.f); }                                                      // charging by cable: the feet stay folded
+    { Sim s; s.run(1); s.r.command(Sim::cmd(Op::Dock, 1)); s.run(12); CHECK(s.r.state.move == MoveState::Aborted && s.out.footDeg == 90.f); }  // no dock there: folded again
+    // ---------------------------------------------------------------- gyro: sees the turn a slipping wheel hides, and forgets its own zero error
+    { Sim s; s.in.imu = true; s.in.yawRate = .04f; s.run(3); s.r.command(Sim::cmd(Op::Move, 0, 900)); s.run(6, [&] { s.in.yawRate = .04f + (s.vr - s.vl) / s.r.cfg.track * .8f; }); CHECK(std::fabs(s.a * .8f - 1.571f) < .05f); }
+    { HeardEvent h; h.kind = Heard::Crying; h.number = 3; h.ears = true; h.secondsAgo = 300; uint8_t o[HEARD_SIZE]; encode(h, o); CHECK(o[0] == 2 && o[1] == 3 && o[2] == 1 && o[3] == 44 && o[4] == 1); }
     std::printf("%d checks, %d failed\n", checks, failed); return failed != 0;
 }

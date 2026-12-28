@@ -16,6 +16,7 @@ android {
         versionName = "0.1.0"
     }
     buildFeatures { compose = true }
+    androidResources { noCompress += "tflite" }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -34,5 +35,6 @@ dependencies {
     val camerax = "1.4.1"
     implementation("androidx.camera:camera-camera2:$camerax")
     implementation("androidx.camera:camera-lifecycle:$camerax")
+    implementation("com.google.ai.edge.litert:litert:1.0.1")        // runs the sound model
     testImplementation("junit:junit:4.13.2")
 }

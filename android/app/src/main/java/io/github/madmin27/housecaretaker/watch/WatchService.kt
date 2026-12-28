@@ -17,7 +17,9 @@ import androidx.core.content.ContextCompat
 import io.github.madmin27.housecaretaker.App
 import io.github.madmin27.housecaretaker.R
 import io.github.madmin27.housecaretaker.hearing.Sound
+import io.github.madmin27.housecaretaker.hearing.SoundModel
 import io.github.madmin27.housecaretaker.hearing.SoundWatch
+import io.github.madmin27.housecaretaker.hearing.YamNet
 import kotlin.concurrent.thread
 
 /** Keeps listening while the screen is off or another app is open. Sound is analysed in memory and thrown away. */
@@ -66,9 +68,17 @@ class WatchService : Service() {
         super.onDestroy()
     }
 
-    @SuppressLint("MissingPermission")
     private fun listen() {
-        val watch = SoundWatch {
+        YamNet(this).use { model ->
+            model.scores(FloatArray(SoundModel.SAMPLES))
+            Log.i("WatchService", "sound model ready")
+            listen(model)
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun listen(model: SoundModel) {
+        val watch = SoundWatch(model) {
             caretaker.alert(when (it) { Sound.ALARM -> Alert.ALARM_SOUND; Sound.CRYING -> Alert.CRYING; Sound.MICROPHONE_SILENT -> Alert.MICROPHONE_SILENT })
         }
         val block = ShortArray(1600)

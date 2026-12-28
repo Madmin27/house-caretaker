@@ -31,6 +31,10 @@ class RobotLink(private val context: Context, private val scope: CoroutineScope)
     val status: StateFlow<LinkStatus> = _status
     val state: StateFlow<RobotState?> = _state
 
+    /** The last sound the board recognised by itself, also when it happened before this phone was connected. */
+    private val _heard = MutableStateFlow<BoardHeard?>(null)
+    val heard: StateFlow<BoardHeard?> = _heard
+
     private sealed interface Event {
         data class Connection(val up: Boolean) : Event
         data class Done(val ok: Boolean) : Event            // the running GATT operation has finished
@@ -157,6 +161,11 @@ class RobotLink(private val context: Context, private val scope: CoroutineScope)
             gatt.setCharacteristicNotification(stateChar, true)
             val notify = stateChar.getDescriptor(NOTIFY) ?: error("notifications missing")
             operation { write(gatt, notify) }
+            service.getCharacteristic(Protocol.HEARD)?.let { h ->
+                operation { @Suppress("DEPRECATION") gatt.readCharacteristic(h) }
+                gatt.setCharacteristicNotification(h, true)
+                h.getDescriptor(NOTIFY)?.let { n -> operation { write(gatt, n) } }
+            }
             lastState = SystemClock.elapsedRealtime()
             queue.clear()
             _status.value = LinkStatus.CONNECTED
@@ -214,7 +223,8 @@ class RobotLink(private val context: Context, private val scope: CoroutineScope)
         return gatt.writeDescriptor(d)
     }
 
-    private fun received(v: ByteArray) {
+    private fun received(from: UUID, v: ByteArray) {
+        if (from == Protocol.HEARD) { BoardHeard.decode(v)?.let { _heard.value = it }; return }
         val s = RobotState.decode(v)
         if (s == null) { wrongVersion = v.isNotEmpty() && v[0].toInt() != Protocol.VERSION && v[0].toInt() != 0; return }
         lastState = SystemClock.elapsedRealtime()
@@ -230,22 +240,22 @@ class RobotLink(private val context: Context, private val scope: CoroutineScope)
         override fun onCharacteristicWrite(g: BluetoothGatt, c: BluetoothGattCharacteristic, status: Int) { done(status) }
 
         override fun onCharacteristicRead(g: BluetoothGatt, c: BluetoothGattCharacteristic, v: ByteArray, status: Int) {
-            if (status == BluetoothGatt.GATT_SUCCESS) received(v)
+            if (status == BluetoothGatt.GATT_SUCCESS) received(c.uuid, v)
             done(status)
         }
-        override fun onCharacteristicChanged(g: BluetoothGatt, c: BluetoothGattCharacteristic, v: ByteArray) { received(v) }
+        override fun onCharacteristicChanged(g: BluetoothGatt, c: BluetoothGattCharacteristic, v: ByteArray) { received(c.uuid, v) }
 
         @Deprecated("Android 12 and earlier")
         @Suppress("DEPRECATION")
         override fun onCharacteristicRead(g: BluetoothGatt, c: BluetoothGattCharacteristic, status: Int) {
             if (Build.VERSION.SDK_INT >= 33) return
-            if (status == BluetoothGatt.GATT_SUCCESS) c.value?.let { received(it.copyOf()) }
+            if (status == BluetoothGatt.GATT_SUCCESS) c.value?.let { received(c.uuid, it.copyOf()) }
             done(status)
         }
         @Deprecated("Android 12 and earlier")
         @Suppress("DEPRECATION")
         override fun onCharacteristicChanged(g: BluetoothGatt, c: BluetoothGattCharacteristic) {
-            if (Build.VERSION.SDK_INT < 33) c.value?.let { received(it.copyOf()) }
+            if (Build.VERSION.SDK_INT < 33) c.value?.let { received(c.uuid, it.copyOf()) }
         }
         private fun done(status: Int) { out.trySend(Event.Done(status == BluetoothGatt.GATT_SUCCESS)) }
     }

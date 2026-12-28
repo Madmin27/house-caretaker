@@ -14,7 +14,7 @@ constexpr int POSES = 5;
 enum class Upper : uint8_t { Off = 0, Homing = 1, Ready = 2 };
 
 struct Joints { float shoulder, forearm; };       // degrees above the horizontal, 90 is straight up
-constexpr Joints POSE[POSES] = {{4.f, 82.f}, {20.f, 15.f}, {-29.f, -30.f}, {32.f, -12.f}, {48.f, 100.f}};
+constexpr Joints POSE[POSES] = {{4.f, 82.f}, {20.f, 15.f}, {-33.f, -34.f}, {32.f, -12.f}, {48.f, 100.f}};
 constexpr Pose PARENT[POSES] = {Pose::Rest, Pose::Rest, Pose::Lift, Pose::Lift, Pose::Rest};   // the only allowed moves
 
 struct UpperConfig {

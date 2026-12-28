@@ -8,6 +8,7 @@ object Protocol {
     val SERVICE: UUID = UUID.fromString("7a1e0001-5c3b-4e0a-9d42-6f1c8b2d9e10")
     val COMMAND: UUID = UUID.fromString("7a1e0002-5c3b-4e0a-9d42-6f1c8b2d9e10")
     val STATE: UUID = UUID.fromString("7a1e0003-5c3b-4e0a-9d42-6f1c8b2d9e10")
+    val HEARD: UUID = UUID.fromString("7a1e0004-5c3b-4e0a-9d42-6f1c8b2d9e10")
     const val STATE_SIZE = 20
     const val NOTHING_IN_RANGE = 8190
     const val NO_READING = 0xFFFF
@@ -107,6 +108,19 @@ data class RobotState(
                 move = MoveState.entries.getOrElse(u8(18)) { MoveState.ABORTED },
                 fault = Fault.entries.getOrElse(u8(19)) { Fault.UNKNOWN },
             )
+        }
+    }
+}
+
+enum class BoardSound { NOTHING, ALARM, CRYING, MICROPHONE_SILENT }
+
+/** What the board heard with its own microphone. [number] changes with every new sound. */
+data class BoardHeard(val sound: BoardSound, val number: Int, val listening: Boolean, val secondsAgo: Int) {
+    companion object {
+        fun decode(d: ByteArray): BoardHeard? {
+            if (d.size != 5) return null
+            fun u8(i: Int) = d[i].toInt() and 0xFF
+            return BoardHeard(BoardSound.entries.getOrNull(u8(0)) ?: return null, u8(1), u8(2) == 1, u8(3) or (u8(4) shl 8))
         }
     }
 }

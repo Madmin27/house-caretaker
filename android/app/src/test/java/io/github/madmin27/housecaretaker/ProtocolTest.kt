@@ -39,4 +39,9 @@ class ProtocolTest {
         val d = ByteArray(20); d[0] = Protocol.VERSION.toByte(); d[18] = 99; d[19] = 99
         assertEquals(Fault.UNKNOWN, RobotState.decode(d)!!.fault)
     }
+
+    @Test fun whatTheBoardHeard() {
+        assertEquals(BoardHeard(BoardSound.CRYING, 3, true, 300), BoardHeard.decode(byteArrayOf(2, 3, 1, 44, 1)))
+        assertNull(BoardHeard.decode(ByteArray(4))); assertNull(BoardHeard.decode(byteArrayOf(9, 1, 1, 0, 0)))
+    }
 }

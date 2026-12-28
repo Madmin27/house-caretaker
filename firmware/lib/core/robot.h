@@ -10,17 +10,18 @@ namespace hc {
 
 struct Config {
     // geometry, from hardware/v0.4/base.py
-    float wheelRadius = 0.040f, track = 0.172f;
+    float wheelRadius = 0.047f, track = 0.172f;
     float countsPerRev = 11.f * 4.f * 46.8f;      // encoder pulses x quadrature x gear ratio
     // speed limits
     float maxSpeed = 0.25f, maxTurn = 2.0f, creepSpeed = 0.06f, reverseSpeed = 0.10f;
     float accel = 0.5f, brake = 2.0f, turnAccel = 6.f, turnBrake = 15.f;
     float reverseBudget = 0.30f;                  // there is no sensor at the back
-    // charging dock: back up slowly until the contacts carry the charging voltage
-    float dockSpeed = 0.05f, dockSettle = 0.08f, dockReach = 0.36f, undockDistance = 0.25f;
+    // charging dock: let the feet down, then back up slowly until they touch a voltage
+    float dockSpeed = 0.05f, dockSettle = 0.16f, dockReach = 0.36f, undockDistance = 0.25f;
+    float footFolded = 90.f, footRate = 180.f;    // degrees; 0 is straight down
     // sensors
     uint16_t obstacleStopMm = 150, obstacleGoMm = 180, obstacleSlowMm = 400;
-    uint16_t cliffMm = 100, cliffMinMm = 25;      // floor is ~64 mm away along the sensor axis; calibrate. Below the minimum something covers the sensor
+    uint16_t cliffMm = 125, cliffMinMm = 25;      // floor is ~77 mm away along the sensor axis; calibrate. Below the minimum something covers the sensor
     float sensorMaxAge = 0.10f, quietTime = 1.0f, cliffClearTime = 0.30f;
     float headingGain = 4.f;
     float linkTimeout = 0.50f, tipDeg = 25.f;
@@ -42,8 +43,10 @@ struct Inputs {
     int32_t countsLeft{0}, countsRight{0};        // since the last step, forward positive
     Range front, cliffLeft, cliffRight;
     float battery{0.f};                           // volts at the pack
-    bool charging{false}, linked{false};
+    bool charging{false}, linked{false};          // charging: the full 20 V are there
+    bool touch{false};                            // the feet feel some voltage; a waiting dock gives about 4 V
     bool imu{false};
+    float yawRate{0.f};                           // rad/s from the gyro, left is positive; its zero error is learned while standing
     float tiltDeg{0.f};                           // angle between the robot and straight up
 };
 
@@ -51,6 +54,7 @@ struct Outputs {
     float left{0.f}, right{0.f};                  // motor duty, -1..1
     float headDeg{0.f};
     UpperOutputs upper;
+    float footDeg{90.f}; bool feetOn{false};      // charging feet; without pulses the gears hold them
     bool powerOff{false};
 };
 
@@ -135,7 +139,13 @@ public:
         // --- odometry
         const float perCount = 2.f * float(M_PI) * cfg.wheelRadius / cfg.countsPerRev;
         const float dl = in.countsLeft * perCount, dr = in.countsRight * perCount;
-        const float ds = (dl + dr) / 2.f, da = (dr - dl) / cfg.track;
+        const float ds = (dl + dr) / 2.f; float da = (dr - dl) / cfg.track;
+        if (in.imu) {                                               // the gyro also sees a turn when a wheel slips on a sill or a carpet
+            const bool still = in.countsLeft == 0 && in.countsRight == 0 && v_ == 0.f && w_ == 0.f && std::fabs(in.yawRate - bias_) < 0.1f;
+            stillTime_ = still ? stillTime_ + dt : 0.f;
+            if (stillTime_ > 0.5f) { bias_ += (in.yawRate - bias_) * std::min(1.f, dt / (biasKnown_ ? 2.f : 0.3f)); if (stillTime_ > 1.5f) biasKnown_ = true; }
+            if (biasKnown_) da = (in.yawRate - bias_) * dt;
+        }
         reverseLeft_ = clampf(reverseLeft_ + ds, 0.f, cfg.reverseBudget);
 
         // --- battery
@@ -154,13 +164,20 @@ public:
         if (!alive && aliveBefore_) stop();                         // the phone went away; the arms stop and keep holding
         aliveBefore_ = alive;
         float v = 0.f, w = 0.f;
-        chargeTime_ = in.charging ? chargeTime_ + dt : 0.f;         // a few millimetres further, so the pads do not stop on the edge of the contacts
-        if (state.move == MoveState::Running && docking_ && chargeTime_ >= cfg.dockSettle) { state.move = MoveState::Done; docking_ = false; }   // arrived
+        chargeTime_ = in.charging || in.touch ? chargeTime_ + dt : 0.f;         // a few millimetres further, so the pads do not stop on the edge of the contacts
+        if (state.move == MoveState::Running && docking_ && chargeTime_ >= cfg.dockSettle) { state.move = MoveState::Done; docking_ = false; docked_ = true; }   // arrived
         if (state.move != MoveState::Running) docking_ = undocking_ = false;
         if (state.move == MoveState::Running) runMove(ds, da, dt, v, w);
         else if (driveAge_ <= cfg.linkTimeout) { v = wantV_; w = wantW_; }
         else if (wantV_ != 0.f || wantW_ != 0.f) flags |= LinkTimeout;
         v = clampf(v, -cfg.maxSpeed, cfg.maxSpeed); w = clampf(w, -cfg.maxTurn, cfg.maxTurn);
+
+        // --- charging feet: folded away unless the robot is on the dock or on its way there. The wheels wait for them.
+        if (docking_) footGoal_ = 0.f;
+        else if (undocking_ || (!in.charging && (!docked_ || v != 0.f || w != 0.f))) { footGoal_ = cfg.footFolded; docked_ = false; }
+        footTime_ = foot_ == footGoal_ ? footTime_ + dt : 0.f;
+        foot_ = approach(foot_, footGoal_, cfg.footRate * dt);
+        if (footTime_ < 0.3f && (docking_ || undocking_ || foot_ != cfg.footFolded || footTime_ == 0.f)) v = w = 0.f;
 
         // --- what the board allows. Nothing here depends on the phone.
         const bool wanted = v != 0.f || w != 0.f;
@@ -210,7 +227,7 @@ public:
             if (heldTime_ > 1.0f) { state.move = MoveState::Aborted; }
         }
 
-        // --- straight on: win back the heading the encoders saw drifting, e.g. when the caster swings round at the start
+        // --- straight on: win back the lost heading, e.g. when one wheel meets a carpet first
         if (v_ != 0.f && w_ == 0.f) drift_ += da; else drift_ = 0.f;
         const float hold = clampf(-cfg.headingGain * drift_, -0.8f, 0.8f);
 
@@ -228,9 +245,10 @@ public:
             out.left = clampf(ul / supply, -1.f, 1.f); out.right = clampf(ur / supply, -1.f, 1.f);
         } else { v_ = w_ = 0.f; left_.reset(); right_.reset(); }
 
-        // --- head
+        // --- head and feet
         head_ = approach(head_, headTarget_, cfg.headRate * dt);
         out.headDeg = head_;
+        out.footDeg = foot_; out.feetOn = state.fault == Fault::None && (footTime_ < 0.5f || docking_);
         out.powerOff = offTime_ > cfg.battOffTime;
 
         // --- waist and arms: only while the wheels stand still
@@ -279,10 +297,10 @@ private:
         state.move = MoveState::Running;
     }
     void startDock(bool in) {                                       // the app has already placed the robot with its back to the dock
-        if (!in && !(state.flags & Charging)) { state.move = MoveState::Aborted; return; }
+        if (!in && !docked_ && !(state.flags & Charging)) { state.move = MoveState::Aborted; return; }
         wantV_ = wantW_ = 0.f; turning_ = false; docking_ = in; undocking_ = !in;
         remaining_ = in ? -cfg.dockReach : cfg.undockDistance;
-        moveTime_ = heldTime_ = 0.f; moveLimit_ = 12.f; state.move = MoveState::Running;
+        moveTime_ = heldTime_ = 0.f; moveLimit_ = 13.f; state.move = MoveState::Running;
     }
     void runMove(float ds, float da, float dt, float& v, float& w) {
         remaining_ -= turning_ ? da : ds; moveTime_ += dt;
@@ -301,6 +319,9 @@ private:
     bool empty_{false}, blocked_{false}, aliveBefore_{false}, turning_{false}, docking_{false}, undocking_{false}, refused_{false};
     float chargeTime_{0}, drift_{0}, remaining_{0}, moveTime_{0}, moveLimit_{0}, heldTime_{0};
     float head_{0}, headTarget_{0};
+    float foot_{0}, footGoal_{0}, footTime_{0};                   // after a reset the feet may be down
+    bool docked_{false}, biasKnown_{false};
+    float bias_{0}, stillTime_{0};
 };
 
 }  // namespace hc

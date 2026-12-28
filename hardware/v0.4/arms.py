@@ -111,8 +111,8 @@ def arm(M, up, fore, f):      # M: solids by name. The follower is modelled with
             "finger_out": H(in_hand(M["arm_finger_driven_left"], True, f)), "finger_in": H(in_hand(flip(M["arm_finger_follower_left"]), False, f)),
             "pads": H(in_hand(soft, True, f)) + H(in_hand(flip(soft), False, f))}
 # (shoulder, forearm, finger opening); big: a 40 mm toy
-POSES = {"rest": (4., 82., SHUT), "reach": (-29., -30., OPEN), "grab": (-29., -30., 6.), "lift": (20., 15., 6.), "drop": (32., -12., OPEN),
-         "raise": (48., 100., SHUT), "wave": (48., 100., OPEN), "grab_big": (-29., -30., 17.), "lift_big": (20., 15., 17.), "drop_big": (32., -12., 17.)}
+POSES = {"rest": (4., 82., SHUT), "reach": (-33., -34., OPEN), "grab": (-33., -34., 6.), "lift": (20., 15., 6.), "drop": (32., -12., OPEN),
+         "raise": (48., 100., SHUT), "wave": (48., 100., OPEN), "grab_big": (-33., -34., 17.), "lift_big": (20., 15., 17.), "drop_big": (32., -12., 17.)}
 
 if __name__ == "__main__":
     P2 = {}

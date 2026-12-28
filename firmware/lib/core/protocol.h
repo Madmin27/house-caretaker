@@ -10,6 +10,8 @@ constexpr char SERVICE_UUID[] = "7a1e0001-5c3b-4e0a-9d42-6f1c8b2d9e10";
 constexpr char COMMAND_UUID[] = "7a1e0002-5c3b-4e0a-9d42-6f1c8b2d9e10";
 constexpr char STATE_UUID[]   = "7a1e0003-5c3b-4e0a-9d42-6f1c8b2d9e10";
 
+constexpr char HEARD_UUID[]   = "7a1e0004-5c3b-4e0a-9d42-6f1c8b2d9e10";
+
 enum class Op : uint8_t { Drive = 1, Stop = 2, Head = 3, Light = 4, Move = 5, ClearFault = 6, Arm = 7, Hand = 8, Waist = 9, Upper = 10, KeepAlive = 11, Dock = 12 };
 enum class LightMode : uint8_t { Auto = 0, Solid = 1, Breathe = 2, Alarm = 3 };
 enum class MoveState : uint8_t { Idle = 0, Running = 1, Done = 2, Aborted = 3 };
@@ -81,6 +83,14 @@ inline void encode(const State& s, uint8_t* o) {
     put(8, s.frontMm); put(10, s.cliffLeftMm); put(12, s.cliffRightMm);
     put(14, static_cast<uint16_t>(s.speedMmS)); put(16, static_cast<uint16_t>(s.turnMradS));
     o[18] = static_cast<uint8_t>(s.move); o[19] = static_cast<uint8_t>(s.fault);
+}
+
+// What the board heard with its own microphone. The number changes with every new sound.
+enum class Heard : uint8_t { Nothing = 0, Alarm = 1, Crying = 2, MicrophoneSilent = 3 };
+struct HeardEvent { Heard kind{Heard::Nothing}; uint8_t number{0}; bool ears{false}; uint16_t secondsAgo{0}; };
+constexpr size_t HEARD_SIZE = 5;
+inline void encode(const HeardEvent& h, uint8_t* o) {
+    o[0] = static_cast<uint8_t>(h.kind); o[1] = h.number; o[2] = h.ears; o[3] = h.secondsAgo & 0xFF; o[4] = h.secondsAgo >> 8;
 }
 
 }  // namespace hc

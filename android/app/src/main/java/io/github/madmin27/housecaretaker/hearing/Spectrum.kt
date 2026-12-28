@@ -19,9 +19,6 @@ class Spectrum(val size: Int) {
         return power
     }
 
-    /** Real part of the Fourier transform of [x], without a window. The array is reused by the next call. */
-    fun transform(x: FloatArray): FloatArray { run(x) { 1f }; return re }
-
     private inline fun run(x: FloatArray, weight: (Int) -> Float) {
         val bits = Integer.numberOfTrailingZeros(size)
         for (i in 0 until size) {

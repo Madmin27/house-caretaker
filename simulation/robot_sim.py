@@ -11,8 +11,8 @@ PER_COUNT = 2 * np.pi / (11 * 4 * 46.8)
 
 class Robot(Sim):
     def __init__(s, delay=3, **kw):
-        super().__init__(**kw); s.core = LIB.hc_new(); s.seq = 0; s.linked = s.alive = True; s.ticks = 0; s.t = 0.; s.out = np.zeros(11); s.st = [0] * 5; s.cnt = [0., 0.]; s.last = None
-        s.hist = []; s.delay = delay; s.each = None; s.max_tilt = 0.; s.slip = 0.; s.charging = s.cable = False; s.dock = any(s.m.body(i).name == "dock" for i in range(s.m.nbody))
+        super().__init__(**kw); s.core = LIB.hc_new(); s.seq = 0; s.linked = s.alive = True; s.ticks = 0; s.t = 0.; s.out = np.zeros(13); s.st = [0] * 5; s.cnt = [0., 0.]; s.last = None
+        s.hist = []; s.delay = delay; s.each = None; s.max_tilt = 0.; s.slip = 0.; s.charging = s.cable = False; s.live_dock = True; s.gyro_error = .03; s.rng = np.random.default_rng(0); s.dock = any(s.m.body(i).name == "dock" for i in range(s.m.nbody))
     def start(s, x=0., y=0., yaw=0.):          # arms in the rest pose, everything still off
         s.place(x, y, yaw); s.pose(snap=True); s.last = [s.wheel(n) for n in "lr"]; s.run(.3); s.max_tilt = 0.
     def send(s, op, fmt="", *a): s.seq = (s.seq + 1) & 255; b = struct.pack("<BB" + fmt, op, s.seq, *a); assert LIB.hc_send(s.core, b, len(b)), (op, a)
@@ -23,14 +23,14 @@ class Robot(Sim):
         c = []
         for i, n in enumerate("lr"):
             w = s.wheel(n); s.cnt[i] += (w - s.last[i]) / PER_COUNT; s.last[i] = w; k = int(s.cnt[i]); s.cnt[i] -= k; c.append(k)
-        on = s.on_contacts() if s.dock else {}; s.charging = len({k[0] for k in on}) == 2 and len({k[1] for k in on}) == 2 or s.cable
-        I = (ctypes.c_float * 10)(.02, *c, *see, s.battery, s.linked, s.tilt(), s.charging); O = (ctypes.c_float * 11)(); S = (ctypes.c_int * 5)()
+        on = s.on_contacts() if s.dock else {}; s.touch = len({k[0] for k in on}) == 2 and len({k[1] for k in on}) == 2; s.charging = s.touch and s.live_dock or s.cable
+        I = (ctypes.c_float * 12)(.02, *c, *see, s.battery, s.linked, s.tilt(), s.charging, s.touch, s.d.qvel[s.V("root") + 5] + s.gyro_error + s.rng.normal(0, .002)); O = (ctypes.c_float * 13)(); S = (ctypes.c_int * 5)()
         LIB.hc_step(s.core, I, O, S); s.out = np.array(O[:]); s.st = list(S); o = s.out; s.duty = [o[0], o[1]]
-        on = int(o[10]); v = {"tilt": o[2], "waist": o[3]}
+        on = int(o[10]) | 32 * int(o[12]); v = {"tilt": o[2], "waist": o[3], "foot_l": o[11], "foot_r": o[11]}
         for k, n in enumerate("lr"): v |= {f"shoulder_{n}": o[4 + 3 * k], f"elbow_{n}": o[5 + 3 * k], f"finger_{n}": o[6 + 3 * k]}
         for k, a in v.items():
-            bit = {"w": 1, "e": 2, "s": 4, "f": 8, "t": 16}[k[0]]; j = k + "o" if k[0] == "f" else k; act = s.d.actuator(k)
-            live = k == "tilt" or on & bit
+            bit = 32 if k.startswith("foot") else {"w": 1, "e": 2, "s": 4, "f": 8, "t": 16}[k[0]]; j = k + "o" if k.startswith("finger") else k; act = s.d.actuator(k)
+            live = k == "tilt" or k.startswith("foot") or on & bit
             act.ctrl = np.radians(a) if live else s.d.qpos[s.J(j)]     # a servo without pulses is held by its gearbox friction only
             if not live: s.d.qfrc_applied[s.V(j)] = 0
         s.step(.02); s.t += .02; s.max_tilt = max(s.max_tilt, s.tilt())
@@ -54,7 +54,7 @@ class Robot(Sim):
     def arm(s, side, pose): s.send(7, "BB", side, pose); s.run(.02); return s.still() and not s.flag("UpperRefused")
     def hand(s, side, percent): s.send(8, "BB", side, percent); s.run(.02); return s.still() and not s.flag("UpperRefused")
     def head(s, deg): s.send(3, "b", deg)
-    def dock_in(s): s.send(12, "B", 1); s.run(.04); s.until(lambda q: q.st[1] != 1, 14); return s.st[1] == 2
+    def dock_in(s): s.send(12, "B", 1); s.run(.04); s.until(lambda q: q.st[1] != 1, 15); return s.st[1] == 2
     def dock_out(s): s.send(12, "B", 0); s.run(.04); s.until(lambda q: q.st[1] != 1, 14); return s.st[1] == 2
     def move(s, mm=0, deg=0.): s.send(5, "hh", mm, int(deg * 10)); s.run(.04); s.until(lambda q: q.st[1] != 1, 20); return s.st[1] == 2
     def joint(s, n): return float(np.degrees(s.d.qpos[s.J(n)]))

@@ -38,7 +38,22 @@ class Caretaker(private val context: Context) {
     private var calm: Job? = null
     private var lastHeartbeat = SystemClock.elapsedRealtime()
 
-    init { scope.launch { while (true) { delay(5000); check() } } }
+    init {
+        scope.launch { while (true) { delay(5000); check() } }
+        scope.launch {                                                          // the board has ears of its own
+            var last = 0
+            link.heard.collect { h ->
+                if (h == null || h.number == last) return@collect
+                last = h.number
+                if (h.secondsAgo > 600) return@collect
+                when (h.sound) {
+                    BoardSound.ALARM -> alert(Alert.ALARM_SOUND)
+                    BoardSound.CRYING -> if (settings.options.value.watch) alert(Alert.CRYING)
+                    BoardSound.MICROPHONE_SILENT, BoardSound.NOTHING -> Unit
+                }
+            }
+        }
+    }
 
     /** A text in the language chosen for the robot. */
     fun text(id: Int, vararg args: Any): String {

@@ -8,9 +8,9 @@ RP, LP, YAW = ARG.get("left", "rest"), ARG.get("right", "rest"), float(ARG.get("
 
 if "scene" in sys.argv:      # write the assembled robot for render.py instead of checking it
     ex = "exploded" in sys.argv; tilt = float(ARG.get("tilt", 4)); size = [float(v) for v in ARG.get("phone", "158x76x9").split("x")]; S = {}
-    DZ = {"charge_feet": -30, "battery_door": -45, "tub": -12, "wheels": -12, "rims": -12, "tires": -12, "light_bars": -12, "motors": 10, "main_plate": 20, "cover": 55, "chest_light": 55, "fenders": 55, "bearing": 78, "waist_ring": 92, "caster wheel": -45, "caster fork": -45, "battery": 22}
+    DZ = {"foot_pods": -25, "rear_fork": -25, "charge_feet": -40, "rear wheel": -60, "battery_door": -45, "tub": -12, "wheels": -12, "rims": -12, "tires": -12, "light_bars": -12, "motors": 10, "main_plate": 20, "cover": 55, "chest_light": 55, "fenders": 55, "bearing": 78, "waist_ring": 92, "battery": 22}
     UZ = {"keeper": 66, "floor": 118, "waist servo": 140, "neck": 215, "tilt servo": 215, "cradle": 235, "clamps": 235, "phone": 235, "clamp_nuts": 235}
-    MAT = {"tub": "dark", "battery_door": "dark", "main_plate": "dark", "waist_ring": "dark", "charge_feet": "dark", "light_bars": "glow", "chest_light": "glow", "floor": "dark", "neck": "dark", "keeper": "dark", "cradle": "white", "phone": "glass", "clamp_nuts": "metal"}
+    MAT = {"tub": "dark", "battery_door": "dark", "main_plate": "dark", "waist_ring": "dark", "charge_feet": "dark", "rear_fork": "dark", "light_bars": "glow", "chest_light": "glow", "floor": "dark", "neck": "dark", "keeper": "dark", "cradle": "white", "phone": "glass", "clamp_nuts": "metal"}
     def put(n, m, mt, dz=0):
         k = m.translate((0, 0, dz if ex else 0)).to_mesh(); S[n] = (np.array(k.vert_properties[:, :3]), np.array(k.tri_verts), mt)
     for n, m in base.items():
@@ -20,8 +20,7 @@ if "scene" in sys.argv:      # write the assembled robot for render.py instead o
         put(n, turn(m, YAW), MAT.get(n, next((c for k, c in (("hand", "white"), ("finger", "dark"), ("pads", "rubber")) if k in n), "accent")), UZ.get(n, 165))
     for n, k, mt in (("rims", "wheel_rim", "metal"), ("tires", "wheel_tire_TPU", "rubber")):
         w = B0[k].translate((WX + (25 if ex else 0), YA, ZA)); put(n, w + mir(w), mt, DZ[n])
-    sw = cylx(CY + 14, 20, 20, -8, 8)
-    put("caster wheel", sw, "rubber", -45); put("caster fork", bx(-11, 11, CY - 14, CY + 16, 24, 48) - bx(-9, 9, CY - 30, CY + 40, 0, 46) + bx(-19, 19, CY - 19, CY + 19, 48, 54), "metal", -45)
+    put("rear wheel", rear_wheel, "rubber", DZ["rear wheel"]); put("charge_feet", feet(float(ARG.get("feet", FOLDED))), "dark", DZ["charge_feet"]); put("foot servos", bcomp["foot servos"], "black", -25)
     for n, m, dz in (("tilt servo", tilt_servo, 215), ("shoulder servos", ucomp["shoulder servos"], 165), ("waist servo", waist_servo, 140)): put(n, turn(m, YAW), "black", dz)
     if ex: put("motors", bcomp["motors"], "metal", 10); put("battery", bcomp["battery 104x27x66"], "glow", 22); put("bearing", bcomp["bearing"], "metal", 78)
     if RP.startswith(("grab", "lift")):   # a toy block to show the hand at work
@@ -52,9 +51,16 @@ def cross(A, Bd, where="", skip=(), limit=1.):
             if {n, q} not in skip: report(n, q, vol(m, w), limit, where)
 
 U0 = {k: turn(v, 0) for k, v in {**upper, **both("rest", "rest")}.items()}
-pairs({**base, **U0}); flush("printed parts against each other")
+BF = {**base, "charge_feet": feet(FOLDED)}; pairs({**BF, **U0}); flush("printed parts against each other")
 pairs({**bcomp, **{k: turn(v, 0) for k, v in ucomp.items()}}, [{"motors", "couplers"}]); flush("bought parts against each other")
-cross(bcomp, {**base, **U0}, skip=[{"couplers", "wheels"}, {"bearing", "floor"}]); report("bearing", "floor", vol(bcomp["bearing"], U0["floor"]), 6.)      # they touch; cross({k: turn(v, 0) for k, v in ucomp.items()}, {**base, **U0}); flush("bought parts against printed parts")
+cross(bcomp, {**BF, **U0}, skip=[{"couplers", "wheels"}, {"bearing", "floor"}]); report("bearing", "floor", vol(bcomp["bearing"], U0["floor"]), 6.)      # they touch; cross({k: turn(v, 0) for k, v in ucomp.items()}, {**base, **U0}); flush("bought parts against printed parts")
+
+# the charging feet: from folded to down, against everything around them
+for a in range(0, 91, 5): cross({"charge_feet": feet(a)}, {**base, **bcomp}, f"{a} deg", limit=2.)
+flush("folding the charging feet")
+low = {n: m.bounding_box()[2] - FLOOR for n, m in {**BF, "foot servos": bcomp["foot servos"]}.items() if n not in ("wheels", "rear_fork")}; k = min(low, key=low.get)
+print(f"  ground clearance {low[k]:.1f} mm ({k}); folded feet {low['charge_feet']:.1f} mm, fork of the rear wheel {base['rear_fork'].bounding_box()[2] - FLOOR:.1f} mm")
+if low["charge_feet"] < low["tub"] - .5: report("charging feet", "lower than the body", 99.)
 
 # the head: every phone size, every tilt
 SIZES = [(l, w, t) for l in hd.LEN for w in hd.WID for t in (7., 9.9, 13.4)]
@@ -71,7 +77,7 @@ lips = (hd.corners(H0["head_clamp_slim_left"], 147.7, 68.7) ^ phone(147.7, 68.7,
 # the arms: routes, each step against everything that turns with them and against the base
 order = [["rest", "raise", "wave", "raise", "rest"], ["rest", "lift", "reach", "grab", "lift", "drop", "lift", "rest"], ["grab_big", "lift_big", "drop_big"]]
 hs = {th: head(th, 174., 84., 13.4) for th in (-10, 0, 15, 30)}
-BW = {**base, "caster sweep": caster}
+BW = {**BF, "rear wheel": rear_wheel}
 def inner(name, up, fore, f):
     A = arms.arm(A0, up, fore, f); S = arm_servos(up, fore); k = list(A)
     for i in range(len(k)):
@@ -84,7 +90,7 @@ def inner(name, up, fore, f):
     for th, h in hs.items(): cross(both_, h, f"{name}, head {th}")
     return both_
 def outer(P, yaw): return sum(vol(turn(m, yaw), w) for m in P.values() for w in BW.values())
-def clear(P, yaw): return min(turn(m, yaw).bounding_box()[2] for m in P.values()) > 1.5 and outer(P, yaw) < 1.
+def clear(P, yaw): return min(turn(m, yaw).bounding_box()[2] for m in P.values()) > FLOOR + 1.5 and outer(P, yaw) < 1.
 for o in order:
     for a, b in zip(o, o[1:]):
         for t in np.linspace(0, 1, 7):
@@ -132,15 +138,19 @@ for n, p in {**arms.POSES, "stretched": (0, 0, 6.)}.items():
     a, b = links(*p, TOY); y, z = arms.elbow(p[0]); print("   %-10s shoulder %.2f  elbow %.2f" % (n, sum(g * (SY - c[1]) for g, c in a + b) / 1e4, sum(g * (y - c[1]) for g, c in a) / 1e4))
 def opening(f, u): return 2 * (arms.PV + u * np.sin(np.radians(f)) - 5.1 * np.cos(np.radians(f)))
 print("hand opening mm at the grip", round(opening(arms.OPEN, arms.GRIP)), "at the tip", round(opening(arms.OPEN, arms.TIP - 1)))
-R0 = [turn(m, 0) for m in arms.arm(A0, *arms.POSES["reach"]).values()]; print("reach: lowest point", round(min(m.bounding_box()[2] for m in R0), 1), "mm above the floor,", round(YF - min(m.bounding_box()[1] for m in R0)), "mm ahead of the body; width with open hands", round(2 * max(m.bounding_box()[3] for m in R0)))
-D0 = arms.arm(A0, *arms.POSES["drop"]); print("drop: fingers", round(min(m.bounding_box()[2] for n, m in D0.items() if "finger" in n)), "mm above the floor; height of the robot", round(max(m.bounding_box()[5] for m in head(0).values())))
+R0 = [turn(m, 0) for m in arms.arm(A0, *arms.POSES["reach"]).values()]; print("reach: lowest point", round(min(m.bounding_box()[2] for m in R0) - FLOOR, 1), "mm above the floor,", round(YF - min(m.bounding_box()[1] for m in R0)), "mm ahead of the body; width with open hands", round(2 * max(m.bounding_box()[3] for m in R0)))
+D0 = arms.arm(A0, *arms.POSES["drop"]); print("drop: fingers", round(min(m.bounding_box()[2] for n, m in D0.items() if "finger" in n) - FLOOR), "mm above the floor; height of the robot", round(max(m.bounding_box()[5] for m in head(0).values()) - FLOOR))
 print("rest: width", round(2 * max(m.bounding_box()[3] for m in both("rest", "rest").values())))
-dk, ct = dock_solid(), dock_contacts(); rest = {k: v for k, v in {**base, "caster": cylz(0, CY - 14, 20, 0, 40) ^ cylx(CY - 14, 20, 20, -8, 8)}.items() if k != "charge_feet"}; up0 = {k: turn(v, 0) for k, v in {**upper, **both("rest", "rest")}.items()}
-for yc in (PAD_Y - 3, PAD_Y, PAD_Y + 4):      # y of the dock contacts in the frame of the robot. The caster stands on the 2.5 mm floor of the channel; the feet bend upwards and are checked by touch only
-    D_ = dk.translate((0, yc, -2.55)); cross({**rest, **up0}, {"dock": D_}, f"contacts at y {yc:.0f}")
-    lift = next(h for h in np.arange(0, 12, .25) if vol(base["charge_feet"].translate((0, 0, h)), ct.translate((0, yc, -2.2))) < .05); touch = sorted((base["charge_feet"].translate((0, 0, lift - .5)) ^ ct.translate((0, yc, -2.2))).decompose(), key=lambda m: m.bounding_box()[0])
-    print(f"on the dock, contacts at y {yc:.0f}: pads bent up by {lift:.1f} mm, touching {len(touch)} contacts, dock face {yc + DOCK['face'] - 96:.0f} mm behind the body")
-    if len(touch) != 2 or not 3 < lift < 8: report("charging pads", "dock contacts", 99., where=f"y {yc}")
+# the charging dock: the feet are down before the robot backs in. On the 2.5 mm floor of the channel the rear wheel lifts the tail
+dk, ct = dock_solid(), dock_contacts(); up0 = {k: turn(v, 0) for k, v in {**upper, **both("rest", "rest")}.items()}; slope = np.degrees(np.arctan2(2.5, CY - YA))
+def tail(m, on): return m.translate((0, -YA, -FLOOR)).rotate((slope if on else 0, 0, 0)).translate((0, YA, 0)) if on else m.translate((0, 0, -FLOOR))
+for yc in range(150, 66, -4):      # y of the contacts in the frame of the robot, while it backs in
+    on = yc - 52 < CY + 12; D_ = dk.translate((0, yc, 0)); body = {k: tail(v, on) for k, v in {**base, **up0, "rear wheel": rear_wheel.translate((0, 0, .1))}.items() if k != "wheels"}
+    cross(body, {"dock": D_}, f"contacts at y {yc}")
+    if FY - 6 <= yc <= FY + 8:
+        f = tail(feet(DOWN), on); touch = (f ^ ct.translate((0, yc, 0))).decompose(); press = next(h for h in np.arange(0, 12, .1) if vol(f.translate((0, 0, h)), ct.translate((0, yc, 0))) < .05); gap = next(h for h in np.arange(0, 12, .1) if vol(f.translate((0, 0, -h)), D_) > 1.)
+        print(f"  contacts at y {yc}: {len({m.bounding_box()[0] > 0 for m in touch})} feet touch, {press:.1f} mm of press, {gap:.1f} mm above the deck, dock face {yc + DOCK['face'] - CY - CR:.0f} mm behind the rear wheel")
+        if not 1. < press < 4.5 or gap < .5: report("charging pads", "dock contacts", 99., where=f"y {yc}")
 flush("on the charging dock")
-t = np.radians(NOSE_TILT); print("stair sensors see the floor", round(YA - (NOSE[1] - NOSE[2] * np.tan(t))), "mm ahead of each wheel axle, measured distance", round(NOSE[2] / np.cos(t)), "mm")
+t = np.radians(NOSE_TILT); print("stair sensors see the floor", round(YA - (NOSE[1] - (NOSE[2] - FLOOR) * np.tan(t))), "mm ahead of each wheel axle, measured distance", round((NOSE[2] - FLOOR) / np.cos(t)), "mm")
 print("RESULT:", "all clear" if not bad else f"{bad} problems"); sys.exit(bool(bad))

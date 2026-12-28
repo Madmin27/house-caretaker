@@ -20,7 +20,9 @@ jobs:
       - uses: actions/checkout@v4
       - name: Test the decision code
         working-directory: firmware
-        run: g++ -std=c++17 -Wall -Wextra -Werror -I lib/core test/test_core.cpp -o /tmp/test_core && /tmp/test_core
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Werror -I lib/core test/test_core.cpp -o /tmp/test_core && /tmp/test_core
+          g++ -std=c++17 -O2 -Wall -Wextra -Werror -I lib/core test/test_ears.cpp -o /tmp/test_ears && /tmp/test_ears
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -33,6 +35,10 @@ jobs:
         run: |
           pip install "platformio==6.1.*"
           pio run
+      - name: Libraries in use
+        if: always()
+        working-directory: firmware
+        run: ls -l .pio/build/robot/*.bin || true
       - uses: actions/upload-artifact@v4
         with:
           name: robot-firmware

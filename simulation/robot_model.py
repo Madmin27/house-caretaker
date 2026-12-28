@@ -6,6 +6,7 @@ import model as M, arms as A, head as H, turret as T, base as B
 KG = .0980665                                   # kgf.cm in N.m
 MG996R, MG90S = 9. * KG, 1.8 * KG               # usable torque at 6 V
 STALL, FREE = 6. * KG, 13.6                     # wheel motor at 12 V: stall torque, no-load speed in rad/s
+GRIP, ROLLER = 1.0, .6                          # friction of the tyre and of the rollers
 RGBA = {"accent": ".05 .27 .78 1", "white": ".88 .89 .91 1", "dark": ".07 .075 .09 1", "rubber": ".045 .045 .05 1", "glow": ".55 .95 1 1", "metal": ".5 .52 .56 1", "glass": ".01 .012 .018 1", "black": ".04 .04 .045 1"}
 
 class Builder:
@@ -18,26 +19,39 @@ class Builder:
     def part(s, name, m, mat, origin=(0, 0, 0), fill=.75):   # drawn, has mass, does not collide
         s.mesh(name, m, origin); return f'<geom class="v" type="mesh" mesh="{name}" rgba="{RGBA[mat]}" mass="{max(m.volume() / 1e6 * 1.27 * fill, 1e-5):.5f}"/>'
 def p(v): return " ".join("%.5f" % (k * .001) for k in v)
+def lugs(n=B.LUGS):         # the tread: two rows of blocks, half a pitch apart
+    o = ""; h = B.LUG / 2 + .5; w = np.pi * B.RW / n - 3.3
+    for row in (0, 1):
+        for k in range(n):
+            a = (k + row / 2) * 2 * np.pi / n; o += f'<geom class="c" type="box" size="{p((B.WW / 4, w, h))}" pos="{p(((row - .5) * B.WW / 2, -(B.RW - h) * np.sin(a), (B.RW - h) * np.cos(a)))}" euler="{np.degrees(a):.3f} 0 0" friction="{GRIP} .01 .0002"/>'
+    return o
 def lump(g, c): return f'<geom class="m" type="sphere" size=".012" pos="{p(c)}" mass="{g / 1000:.4f}"/>'
 
 def build(phone=(147.7, 68.7, 8.5), scene="", friction_floor="1.0 .005 .0001"):
     b = Builder(); AX = (0, B.AX, 0); col = lambda t, size, pos, extra="": f'<geom class="c" type="{t}" size="{p(size)}" pos="{p(pos)}" {extra}/>'
     MAT = {"tub": "dark", "battery_door": "dark", "main_plate": "dark", "waist_ring": "dark", "light_bars": "glow", "chest_light": "glow"}
-    base = "".join(b.part("b_" + n, m, MAT.get(n, "accent")) for n, m in M.base.items() if n not in ("wheels", "charge_feet"))
-    base += "".join(lump(g, c) for g, c in ((200, (0, B.YA, B.ZA)), (420, (0, -5.5, 55)), (60, (0, B.CY, 40)), (110, (0, -40, 72)), (40, (0, 10, 60)), (50, (0, B.AX, 87.5))))
-    base += col("box", (72, 86, 34), (0, 5, 58)) + "".join(col("box", (14, 45, 4), (s * 88, B.YA, 86)) for s in (1, -1))
+    base = "".join(b.part("b_" + n, m, MAT.get(n, "accent")) for n, m in M.base.items() if n != "wheels")
+    base += "".join(lump(g, c) for g, c in ((200, (0, B.YA, B.ZA)), (420, (0, -5.5, 55)), (28, (0, B.FY, B.FZ + 5)), (110, (0, -40, 72)), (40, (0, 10, 60)), (50, (0, B.AX, 87.5))))
+    base += col("box", (72, 86, 34), (0, 5, 58)) + col("box", (67, 21, 1.4), (0, -5, 18.9)) + col("box", (18, 8, 12), (0, B.CY, B.CZ + 4.5), 'name="fork"') + "".join(col("box", (10, 17, 13), (s * 61, B.FY + 2, 34)) for s in (1, -1)) + "".join(col("box", (14, 45, 4), (s * 88, B.YA, 86)) for s in (1, -1))
     wheels = ""
     for s, n in ((1, "l"), (-1, "r")):
         o = (s * (B.WX + B.WW / 2), B.YA, B.ZA); rim, tire = (M.B0[k].translate((B.WX, B.YA, B.ZA)) for k in ("wheel_rim", "wheel_tire_TPU"))
         if s < 0: rim, tire = M.mir(rim), M.mir(tire)
-        wheels += f'<body name="wheel_{n}" pos="{p(o)}"><joint name="wheel_{n}" axis="1 0 0" damping=".002" armature=".0004"/>{b.part("rim_" + n, rim, "metal", o)}{b.part("tire_" + n, tire, "rubber", o)}<geom class="c" type="cylinder" size=".04 .011" zaxis="1 0 0" friction="1.0 .01 .0002"/></body>'
-    sw = M.cylx(0, 0, 20, -8, 8)
-    caster = f'<body name="swivel" pos="{p((0, B.CY, 20))}"><joint name="swivel" axis="0 0 1" damping=".0004"/>{lump(15, (0, 7, 18))}<body name="caster" pos="0 .014 0"><joint name="caster" axis="1 0 0" damping=".00005"/>{b.part("caster", sw, "rubber")}<geom class="c" type="cylinder" size=".02 .006" zaxis="1 0 0" friction=".8 .005 .0001"/></body></body>'
-    # charging feet: the bending leaf is a stiff hinge at its root; 0.5 N/mm at the pad
-    foot = M.B0["charge_foot_left"]; root = 80.; arm = (root - B.PAD_Y) * .001; feet = ""
+        wheels += f'<body name="wheel_{n}" pos="{p(o)}"><joint name="wheel_{n}" axis="1 0 0" damping=".002" armature=".0004"/>{b.part("rim_" + n, rim, "metal", o)}{b.part("tire_" + n, tire, "rubber", o)}<geom class="c" type="cylinder" size="{p((B.RW - B.LUG, 11))}" zaxis="1 0 0" friction="{GRIP} .01 .0002"/>{lugs()}</body>'
+    # omni wheel: two rows of five barrel-shaped rollers on a hub
+    rr, rc = B.CW / 4, B.CR - B.CW / 4; t3 = lambda a: (0, np.cos(a), np.sin(a)); hub = M.cylx(0, 0, 21, -B.CW / 2 + 1, B.CW / 2 - 1)
+    caster = f'<body name="caster" pos="{p((0, B.CY, B.CZ))}"><joint name="caster" axis="1 0 0" damping=".0003"/>{b.part("caster", hub, "dark", fill=.001)}<geom class="m" type="cylinder" size=".02 .012" zaxis="1 0 0" mass=".047"/>'
+    for row in (0, 1):
+        for k in range(5):
+            a = (k + row / 2) * 2 * np.pi / 5; u = t3(a); caster += f'<body name="roller_{row}{k}" pos="{p(((row - .5) * B.CW / 2, rc * u[1], rc * u[2]))}"><joint axis="0 {-u[2]:.5f} {u[1]:.5f}" damping="2e-6" armature="3e-7"/><geom class="c" name="roller_{row}{k}" type="ellipsoid" size="{p((rr, np.sqrt(rr * B.CR), rr))}" euler="{np.degrees(a) + 90:.3f} 0 0" rgba="{RGBA["rubber"]}" group="1" contype="2" mass=".003" friction="{ROLLER} .005 .0001"/></body>'
+    caster += "</body>"
+    # charging feet: 0 hanging down, 90 folded away
+    feet = ""
     for s, n in ((1, "l"), (-1, "r")):
-        f = foot if s > 0 else M.mir(foot); leafs = f ^ M.bx(-60, 60, 30, root, 0, 30); base += b.part("foot_" + n, f - M.bx(-60, 60, 30, root, 0, 30), "dark"); o = (0, root, 15.5)
-        feet += f'<body name="foot_{n}" pos="{p(o)}"><joint name="foot_{n}" axis="-1 0 0" range="-2 45" stiffness="{500 * arm ** 2:.4f}" damping=".0012" armature="2e-6"/>{b.part("leaf_" + n, leafs, "dark", o)}<geom name="pad_{n}" class="c" type="box" size=".0095 .005 .0005" pos="{p((s * 38.8, B.PAD_Y - root, B.PAD_Z + .6 - 15.5))}" euler="3 0 0" friction=".3 .005 .0001"/>{"".join(f'<geom class="c" type="capsule" size=".0006" fromto="{p((x, B.PAD_Y - root - 5.5, B.PAD_Z + .8 - 15.5))} {p((x, B.PAD_Y - root - 14, B.PAD_Z + 8 - 15.5))}" friction=".3 .005 .0001"/><geom class="c" type="capsule" size=".0006" fromto="{p((x if abs(x) > 35 else s * 37, B.PAD_Y - root + 6, B.PAD_Z + 1.4 - 15.5))} {p((x if abs(x) > 35 else s * 37, 2, .6))}" friction=".3 .005 .0001"/>' for x in (s * 29, s * 48))}</body>'
+        f = M.B0["charge_foot_left"] if s > 0 else M.mir(M.B0["charge_foot_left"]); shoe = ""
+        for k, (q0, q1) in enumerate(zip(B.SHOE[2:], B.SHOE[3:])):
+            d_ = np.subtract(q1, q0); shoe += f'<geom name="shoe_{n}{k}" class="c" type="box" size="{p((10, np.hypot(*d_) / 2 + .3, .6))}" pos="{p((s * B.FX, *np.add(q0, q1) / 2))}" euler="{np.degrees(np.arctan2(d_[1], d_[0])):.2f} 0 0" friction=".3 .005 .0001"/>'
+        feet += f'<body name="foot_{n}" pos="{p((0, B.FY, B.FZ))}"><joint name="foot_{n}" axis="-1 0 0" range="-8 95" damping=".002" armature=".0008" frictionloss=".02"/>{b.part("foot_" + n, f, "dark")}{shoe}</body>'
     # upper body
     up = "".join(b.part("u_" + n, m, "accent" if n == "shell" else "dark") for n, m in M.upper.items())
     up += "".join(b.part("s_" + n, m, "black", fill=.001) for n, m in (("shoulders", M.ucomp["shoulder servos"]), ("waist", M.waist_servo), ("tilt", M.tilt_servo)))
@@ -64,11 +78,11 @@ def build(phone=(147.7, 68.7, 8.5), scene="", friction_floor="1.0 .005 .0001"):
                  + f'<geom class="m" type="sphere" size=".008" pos="{p((s * 124, ey + 6 - T.SY, 0))}" mass=".014"/><geom class="c" type="capsule" size=".012" fromto="{p((s * 124.5, 0, 0))} {p((s * 124.5, ey + 12 - T.SY, 0))}"/>'
                  + f'<body name="hand_{n}" pos="{p(np.array(eo) - so)}"><joint name="elbow_{n}" axis="-1 0 0" range="-75 115" damping=".01" armature=".001"/>' + b.part("a_hand_" + n, sgn(hnd(A0["arm_hand_left"])), "white", eo) + b.part("a_plate_" + n, sgn(hnd(A0["arm_elbow_plate_left"])), "accent", eo)
                  + f'<geom class="m" type="sphere" size=".008" pos="{p((s * 140, -44, 0))}" mass=".014"/><geom class="c" type="box" size=".021 .021 .0125" pos="{p((s * 127.5, -40, -2.7))}"/>' + fing + "</body></body>")
-    act = "".join(f'<motor name="wheel_{n}" joint="wheel_{n}"/>' for n in "lr") + f'<position name="waist" joint="waist" kp="14" kv=".45" forcerange="{-MG996R:.3f} {MG996R:.3f}"/><position name="tilt" joint="tilt" kp="10" kv=".25" forcerange="{-MG996R:.3f} {MG996R:.3f}"/>'
+    act = "".join(f'<motor name="wheel_{n}" joint="wheel_{n}"/><position name="foot_{n}" joint="foot_{n}" kp="4" kv=".05" forcerange="{-MG90S:.3f} {MG90S:.3f}"/>' for n in "lr") + f'<position name="waist" joint="waist" kp="14" kv=".45" forcerange="{-MG996R:.3f} {MG996R:.3f}"/><position name="tilt" joint="tilt" kp="10" kv=".25" forcerange="{-MG996R:.3f} {MG996R:.3f}"/>'
     for n in "rl":
         act += f'<position name="shoulder_{n}" joint="shoulder_{n}" kp="16" kv=".5" forcerange="{-MG996R:.3f} {MG996R:.3f}"/><position name="elbow_{n}" joint="elbow_{n}" kp="5" kv=".08" forcerange="{-MG90S:.3f} {MG90S:.3f}"/><position name="finger_{n}" joint="finger_{n}o" kp="1.6" kv=".012" forcerange="-.1 .1"/>'
     eq = "".join(f'<joint joint1="finger_{n}i" joint2="finger_{n}o" polycoef="0 1 0 0 0" solref=".004 1"/>' for n in "rl")
-    ex = "".join(f'<exclude body1="{a}" body2="{c}"/>' for a, c in [("robot", "wheel_r"), ("robot", "wheel_l"), ("robot", "swivel"), ("robot", "caster"), ("robot", "foot_l"), ("robot", "foot_r"), ("robot", "turret"), ("turret", "head")] + [("turret", "upper_" + n) for n in "rl"] + [("upper_" + n, "hand_" + n) for n in "rl"] + [(f"hand_{n}", f"finger_{n}{k}") for n in "rl" for k in "io"])
+    ex = "".join(f'<exclude body1="{a}" body2="{c}"/>' for a, c in [("robot", f"roller_{i}{k}") for i in (0, 1) for k in range(5)] + [("robot", "wheel_r"), ("robot", "wheel_l"), ("robot", "caster"), ("robot", "foot_l"), ("robot", "foot_r"), ("robot", "turret"), ("turret", "head")] + [("turret", "upper_" + n) for n in "rl"] + [("upper_" + n, "hand_" + n) for n in "rl"] + [(f"hand_{n}", f"finger_{n}{k}") for n in "rl" for k in "io"])
     xml = f'''<mujoco><compiler angle="degree" autolimits="true"/><option timestep=".002" integrator="implicitfast" cone="elliptic" impratio="10"/><size memory="64M"/>
 <visual><global offwidth="1280" offheight="720" fovy="38"/><quality shadowsize="4096" offsamples="8"/><headlight ambient=".32 .32 .34" diffuse=".28 .28 .28" specular=".1 .1 .1"/><map znear=".01" zfar="30"/></visual>
 <default><default class="v"><geom contype="0" conaffinity="0" group="1"/></default><default class="m"><geom contype="0" conaffinity="0" group="4"/></default><default class="c"><geom group="3" mass="1e-6" contype="1" conaffinity="1"/></default></default>
@@ -98,10 +112,10 @@ class Sim:
         s.m = build(**kw); s.d = mujoco.MjData(s.m); s.battery = battery; s.duty = [0., 0.]; s.dir = [0., 0.]
         s.J = lambda n: s.m.joint(n).qposadr[0]; s.V = lambda n: s.m.joint(n).dofadr[0]; s.bid = s.m.body("robot").id
         s.robot_bodies = [i for i in range(s.m.nbody) if s.m.body_rootid[i] == s.bid]
-    def place(s, x=0., y=0., yaw=0., z=.0005):
+    def place(s, x=0., y=0., yaw=0., z=.0005 - B.FLOOR / 1000):
         k = s.J("root"); s.d.qpos[k:k + 7] = [x, y, z, np.cos(yaw / 2), 0, 0, np.sin(yaw / 2)]
     def pose(s, waist=0., tilt=0., right=(4., 82., -7.), left=(4., 82., -7.), snap=False):
-        v = {"waist": waist, "tilt": tilt}
+        v = {"waist": waist, "tilt": tilt, "foot_l": 90., "foot_r": 90.}
         for n, (u, f, o) in (("r", right), ("l", left)): v |= {f"shoulder_{n}": u, f"elbow_{n}": f - u, f"finger_{n}": o}
         for k, a in v.items():
             s.d.actuator(k).ctrl = np.radians(a)
@@ -130,8 +144,8 @@ class Sim:
         for i in range(s.d.ncon):
             a, b_ = (s.m.geom(k).name for k in s.d.contact[i].geom); w = (a, b_) if a.startswith("contact") else (b_, a)
             if w[0].startswith("contact"):
-                q = w[1]                   # only the end of the foot carries metal
-                if q.startswith("pad_") and q[-1] in "lr" and len(q) == 5: mujoco.mj_contactForce(s.m, s.d, i, t); f[(w[0], q)] = f.get((w[0], q), 0) + t[0]
+                q = w[1]                   # the end of the foot carries the metal strip
+                if q.startswith("shoe_"): mujoco.mj_contactForce(s.m, s.d, i, t); f[(w[0], q[:6])] = f.get((w[0], q[:6]), 0) + t[0]
         return {k: v for k, v in f.items() if v > .1}
     def tilt(s): return float(np.degrees(np.arccos(np.clip(s.d.body("robot").xmat[8], -1, 1))))
     def pos(s): x, y, z = s.d.body("robot").xpos; R = s.d.body("robot").xmat; return x, y, float(np.arctan2(R[3], R[0]))

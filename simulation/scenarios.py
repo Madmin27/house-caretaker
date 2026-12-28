@@ -22,8 +22,23 @@ def obstacle():
     s = robot(FLOOR + '<geom type="box" size=".3 .05 .2" pos="0 -1.1 .2" group="0"/>'); s.until(lambda q: False, 10, (250, 0)); result("wall ahead", s.flag("ObstacleStop"), f"stops {(1.05 - .084 + s.pos()[1]) * 1000:.0f} mm away")
 @case
 def threshold():
-    for h in (.005, .010, .015):
-        s = robot(FLOOR + bar(.4, h)); s.until(lambda q: q.pos()[1] < -.75, 9, (200, 0)); result(f"door sill of {h * 1000:.0f} mm", upright(s), f"{'crossed' if s.pos()[1] < -.7 else 'stopped safely, not crossed'}, tilt up to {s.max_tilt:.0f} deg, fault {s.st[2]}")
+    for h in (.005, .010, .012, .015, .018, .020):
+        ok = []
+        for a in (0, 10, 25):
+            s = robot(FLOOR + bar(.4, h)); s.place(0, 0, np.radians(a)); s.last = [s.wheel(n) for n in "lr"]; s.max_tilt = 0; s.until(lambda q: q.pos()[1] < -.75, 9, (240, 0)); ok.append(s.pos()[1] < -.7 and upright(s) and s.st[2] == 0); safe = upright(s) and s.st[2] == 0
+        result(f"door sill of {h * 1000:.0f} mm at 0, 10 and 25 degrees", safe and (all(ok[:2]) or h > .0155), ", ".join("crossed" if k else "not crossed" for k in ok) + f", tilt up to {s.max_tilt:.0f} deg")
+def carpet(h, crr=.004, sink=.004, y=-1.4, l=.9):    # a pile that gives way under the wheels and brakes them
+    return f'<geom type="box" size="1.2 {l} {h / 2}" pos="0 {y} {h / 2}" rgba=".55 .28 .25 1" group="0" friction=".9 .02 {crr}" condim="6" priority="1" solref=".03 1.2" solimp=".3 .95 {sink} .5 2"/>'
+@case
+def rug():
+    for name, h, crr, sink in (("thin rug, 6 mm", .006, .002, .002), ("carpet, 12 mm", .012, .004, .004), ("deep pile, 18 mm", .018, .007, .007)):
+        out = []; ok = True
+        for a in (0, 20):
+            s = robot(FLOOR + carpet(h, crr, sink)); s.place(0, 0, np.radians(a)); s.last = [s.wheel(n) for n in "lr"]; s.max_tilt = 0; on = s.until(lambda q: q.pos()[1] < -.95, 9, (240, 0)); s.send(2); s.run(.6); out.append("climbs on" if on else "does NOT climb on"); ok &= on
+            if a == 0 and on:
+                p0 = s.pos(); s.send(5, "hh", 0, 900); s.run(.04); s.until(lambda q: q.st[1] != 1, 12); t = np.degrees(s.pos()[2] - p0[2]); q0 = np.array(s.pos()[:2]); s.send(5, "hh", 300, 0); s.run(.04); s.until(lambda q: q.st[1] != 1, 9); d = np.hypot(*(np.array(s.pos()[:2]) - q0)); u = np.abs(s.duty).max(); ok &= abs(t - 90) < 6 and d > .27
+                out.append(f"turns {t:.0f} of 90 deg, drives {d * 1000:.0f} of 300 mm"); s.send(5, "hh", 0, 900); s.run(.04); s.until(lambda q: q.st[1] != 1, 12); off = s.until(lambda q: q.pos()[1] > -.3, 9, (240, 0)); out.append("drives off" if off else "does NOT get off"); ok &= off
+        result(name, (ok or h > .015) and upright(s) and s.st[2] == 0, ", ".join(out))
 @case
 def slope():
     for a in (4, 8):
@@ -55,7 +70,7 @@ def pull():
         result(f"child pulls down on a stretched hand, waist {w}", lim >= 100, f"stays on its wheels up to {lim} g")
 @case
 def lifted():
-    s = robot(); s.waist(30); s.arm(LEFT, LIFT); r = s.m.body("robot").id; s.d.xfrc_applied[r][2] = 2.7 * 9.81; s.run(.8); h = s.d.body("robot").xpos[2]; ok = s.arm(LEFT, REACH); s.d.xfrc_applied[r][:] = 0; result("somebody lifts the robot", h > .03 and not ok, "arm command refused in the air")
+    s = robot(); s.waist(30); s.arm(LEFT, LIFT); r = s.m.body("robot").id; s.d.xfrc_applied[r][2] = 2.7 * 9.81; s.run(.8); h = s.d.body("robot").xpos[2]; ok = s.arm(LEFT, REACH); s.d.xfrc_applied[r][:] = 0; result("somebody lifts the robot", h + B.FLOOR / 1000 > .03 and not ok, "arm command refused in the air")
 @case
 def tipped():
     s = robot(); s.d.qvel[s.V("root") + 3] = 9.; s.run(2); on = int(s.out[10]); result("robot is knocked over", s.st[2] == 3 and on == 0, "wheels and servos off")
@@ -71,12 +86,12 @@ def picking():
         if not good: print("        missed:", kind, f"{d * 1000:.0f} mm, waist {w:.0f}")
     result("picking up 24 random toys, 5 mm aiming error", ok >= 20, f"{ok} of {n} lifted")
 def backing(dx=0., da=0., dist=.30, dock=True):
-    s = Robot(scene=FLOOR + (dock_scene(0, B.PAD_Y / 1000 + dist, 0) if dock else "")); s.place(dx / 1000, 0, np.radians(da)); s.pose(snap=True)
-    s.d.qpos[s.J("swivel")] = 1.4; mujoco.mj_forward(s.m, s.d); s.last = [s.wheel(n) for n in "lr"]; s.run(.3); s.wake(); s.max_tilt = 0; return s       # the caster stands sideways, as after turning round
+    s = Robot(scene=FLOOR + (dock_scene(0, B.FY / 1000 + dist, 0) if dock else "")); s.place(dx / 1000, 0, np.radians(da)); s.pose(snap=True)
+    s.last = [s.wheel(n) for n in "lr"]; s.run(.3); s.wake(); s.max_tilt = 0; return s
 @case
 def dock():
     good = [d for d in range(-12, 13, 3) if (lambda s: s.dock_in() and (s.run(1) or s.charging))(backing(d))]; result("backing onto the dock, off centre", {-6, -3, 0, 3, 6} <= set(good), f"charges from {min(good)} to {max(good)} mm off centre")
     s = backing(); s.dock_in(); s.run(.5); y = s.pos()[1]; s.run(2, (200, 0)); result("drive command while charging", s.charging and abs(s.pos()[1] - y) < .002, "refused, stays on the contacts"); result("   leaving the dock", s.dock_out() and not s.charging and s.move(0, 45), "drives off and turns")
-    s = backing(20); ok = s.dock_in(); s.run(.5); result("20 mm beside the dock", not ok and upright(s) and s.st[2] == 0, "gives up without a fault"); result("   pulling away for another try", s.move(250), "")
+    s = backing(); s.live_dock = False; ok = s.dock_in(); s.run(1); result("dock that keeps waiting at 4 V", ok and s.touch and not s.charging, "stays on the contacts and reports no charging"); result("   leaving it", s.move(200) and abs(s.joint("foot_l") - 90) < 3, "folds the feet and drives off"); s = backing(20); ok = s.dock_in(); s.run(.5); result("20 mm beside the dock", not ok and upright(s) and s.st[2] == 0 and s.run(.8) is None and abs(s.joint("foot_l") - 90) < 3, "gives up without a fault and folds the feet"); result("   pulling away for another try", s.move(250), "")
     good = [a for a in (-3, -2, -1, 0, 1, 2, 3) if (lambda s: s.dock_in() and (s.run(1) or s.charging))(backing(0, a))]; print(f"      note: without steering it must point at the dock within {min(good)} to {max(good)} degrees, 30 cm away")
 print("RESULT:", "all good" if all(R) else f"{R.count(False)} problems"); sys.exit(not all(R))

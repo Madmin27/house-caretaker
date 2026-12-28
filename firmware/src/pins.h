@@ -6,6 +6,8 @@ constexpr int PIN_SERVO = 8, PIN_SDA = 10, PIN_SCL = 11;
 constexpr int PIN_XSHUT_FRONT = 12, PIN_XSHUT_LEFT = 13, PIN_XSHUT_RIGHT = 14;
 constexpr int PIN_ENC_LEFT_A = 15, PIN_ENC_LEFT_B = 16, PIN_ENC_RIGHT_A = 17, PIN_ENC_RIGHT_B = 18;
 constexpr int PIN_LEDS = 21, PIN_BOOT = 0;
+constexpr int PIN_FOOT_LEFT = 39, PIN_FOOT_RIGHT = 40;                         // charging feet
+constexpr int PIN_MIC_SCK = 47, PIN_MIC_WS = 48, PIN_MIC_SD = 38;              // INMP441 microphone
 constexpr int PIN_SDA_UPPER = 41, PIN_SCL_UPPER = 42, PIN_SERVOS_OFF = 9;     // own bus through the waist; SERVOS_OFF is OE of the PCA9685, high = off
 
 // Check these with the wheels off the floor, see docs/assembly.md.
@@ -19,5 +21,9 @@ constexpr float SERVO_US_PER_DEG = 11.1f;      // negative if the head moves the
 constexpr float UPPER_ZERO_US[7] = {1500, 1500, 1300, 1500, 1500, 1700, 1500};
 constexpr float UPPER_US_PER_DEG[7] = {11.1f, 11.1f, 11.1f, 11.1f, -11.1f, -11.1f, -11.1f};
 constexpr float SERVO_MIN_US = 500, SERVO_MAX_US = 2500;
+// Charging feet: pulse when folded away, and change per degree towards "down". The two servos mirror each other.
+constexpr float FOOT_FOLDED_US[2] = {1000, 2000}, FOOT_US_PER_DEG[2] = {11.1f, -11.1f};
+constexpr int MICROPHONE_SHIFT = 13;           // 16 would be 1:1 for a 24-bit microphone; 13 makes it 8 times louder
+constexpr float CHARGE_DIVIDER = (100.f + 18.f) / 18.f, CHARGE_VOLTS = 15.f, TOUCH_VOLTS = 2.5f;
 constexpr float BATTERY_DIVIDER = (47.f + 10.f) / 10.f;
 constexpr int LEDS_PER_BAR = 5, LED_COUNT = 2 * LEDS_PER_BAR + 1;   // right bar, chest, left bar
