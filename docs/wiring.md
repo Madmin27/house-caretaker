@@ -27,7 +27,7 @@ charging feet ── bridge of 4 x SS54 ──┴── LiFePO4 charger (14.2 V,
 | GPIO | Goes to | Notes |
 |---|---|---|
 | 1 | Battery voltage | Divider: 47 kΩ from battery +, 10 kΩ to ground, 100 nF across the 10 kΩ |
-| 2 | Charger connected | Divider from the 20 V input: 100 kΩ, 18 kΩ to ground |
+| 2 | Voltage of the charging feet and socket | Divider from the 20 V input: 100 kΩ, 18 kΩ to ground |
 | 4, 5 | Left DRV8871 IN1, IN2 | |
 | 6, 7 | Right DRV8871 IN1, IN2 | |
 | 8 | Tilt servo signal | |
@@ -37,6 +37,9 @@ charging feet ── bridge of 4 x SS54 ──┴── LiFePO4 charger (14.2 V,
 | 12, 13, 14 | XSHUT front, left stair, right stair | |
 | 15, 16 | Left encoder A, B | Encoder supply 3.3 V |
 | 17, 18 | Right encoder A, B | Encoder supply 3.3 V |
+| 39, 40 | Left and right charging foot servo, signal | Servos on the 5 V of the lower body |
+| 47, 48, 38 | INMP441 SCK, WS, SD | 3.3 V; L/R to ground. Some boards have their own RGB LED on 38 or 48: leave its solder bridge open |
+| 35, 36, 37 | Nothing | Used by the PSRAM of the N16R8 |
 | 21 | WS2812 data | 330 Ω in series; a 74AHCT125 as 3.3 → 5 V shifter if the colours flicker |
 
 LED order: five in the right light bar, one behind the chest light, five in the left bar.

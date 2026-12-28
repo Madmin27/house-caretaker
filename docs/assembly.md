@@ -16,8 +16,8 @@ Left and right are the robot's own. In the part names too.
 
 1. **Motors** into the tub from above, gearbox face against the side wall, two M3 x 6 machine screws each from the outside.
 2. **Sensors**: one VL53L0X in the middle of the tub looking ahead, one in the pocket on the nose of each fender looking down. Their cables go through the holes at the front corners of the cover. Light strips behind the two bars.
-3. **Caster** under the main plate with four M4 x 12 screws. The robot must stand level: add `caster_shim` parts if the caster is shorter than 54 mm.
-   Then the **charging feet** beside it, two M3 x 10 countersunk screws and nuts each. Lay a nickel strip across each pad, push its ends through the two slots and solder the wire on top. Swivel the caster all the way round: it must not touch the feet.
+3. **Rear wheel.** Push `rear_bush` into the 12 mm bore of the omni wheel; it must sit tight (a turn of tape helps) and turn easily on the M5 bolt. Bolt the wheel into `rear_fork`, locking nut hand-tight, then the fork under the main plate with four M3 x 12 and nuts.
+   **Charging feet.** Lay a nickel strip across the pad of each foot, push its ends through the two slots and solder a thin, very flexible wire on top. Screw the servo into `foot_pod` from the inner side. With a servo tester at 1000 µs (left) and 2000 µs (right) fit the foot pointing forwards, level. Lead both cables up through the plate, then two M3 x 10 from above into each pod.
 4. **Boards** on the main plate: motor drivers, 5 V converter and ESP32 at the front, USB module for the phone in the middle, charger at the back. Cable ties go through the slots.
 5. **Upper body, on the table.** Waist servo onto `turret_floor`, shaft down through the hub, four M3 x 8 into the ears. The two 6 V converters go beside it, the servo driver behind it.
    **Shoulder servos** into `turret_shell` from the inside, four M3 x 10 and nuts each. Lower the shell onto the floor, four M3 x 12 from below. These four screws cannot be reached later.
@@ -44,12 +44,14 @@ Keep a hand on the switch.
    - A wheel runs backwards: change `…_MOTOR_REVERSED` in `pins.h`.
    - The app reports *A wheel turns the wrong way*: change `…_ENCODER_REVERSED`.
 4. **Head.** Move the slider. Wrong direction: make `SERVO_US_PER_DEG` negative. Not straight at 0: adjust `SERVO_CENTRE_US`.
-5. **On the floor.** Read the two floor sensors. The firmware expects about 64 mm, treats more than 100 mm as a drop (`cliffMm` in `robot.h`) and less than 25 mm as a covered sensor. Repeat on your darkest floor and on carpet.
+5. **On the floor.** Read the two floor sensors. The firmware expects about 77 mm, treats more than 125 mm as a drop (`cliffMm` in `robot.h`) and less than 25 mm as a covered sensor. Repeat on your darkest floor and on carpet.
 6. **Obstacles.** Drive towards a box: it must slow down and stop 11-19 cm away.
 7. **Stairs.** First try the edge of a low step with somebody ready to catch the robot, slowly and from several directions.
 
 8. **Turning.** Say "turn 180 degrees" and measure. If it turns too little, raise `track` in `robot.h` by the same percentage (the simulation suggests about 6 %).
-9. **Waist and arms, on a table, nobody within reach.** Put both arms into the rest position by hand: upper arms level and forwards, forearms up, hands closed, waist straight. Only then switch the upper body on. The servos start one group after the other, and each one jumps the last few degrees. Calibrate `UPPER_ZERO_US` one servo at a time.
+9. **Charging feet.** Hold the robot up and send *Dock*: both feet must swing straight down, and fold away level when you send *leave*. Correct `FOOT_FOLDED_US` in `pins.h`. If a foot turns the wrong way, change the sign in `FOOT_US_PER_DEG`.
+10. **Ears.** Every minute the serial monitor prints how long the sound model takes. Clap: it must change from *quiet* to *listening*. If it hears a crying recording only from very near, lower `MICROPHONE_SHIFT` by one.
+11. **Waist and arms, on a table, nobody within reach.** Put both arms into the rest position by hand: upper arms level and forwards, forearms up, hands closed, waist straight. Only then switch the upper body on. The servos start one group after the other, and each one jumps the last few degrees. Calibrate `UPPER_ZERO_US` one servo at a time.
 
 ## What it cannot see
 

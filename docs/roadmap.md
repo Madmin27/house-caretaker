@@ -4,8 +4,8 @@ Goal: a robot that moves around the house, listens, looks, and alerts your phone
 
 | Task | How it is detected | Where |
 |---|---|---|
-| Crying baby | Phone microphone, offline sound recognition | Robot |
-| Smoke alarm sounding | Phone microphone, alarm sound recognition | Robot |
+| Crying baby | Offline sound recognition on the phone and, separately, on the board | Robot |
+| Smoke alarm sounding | The same | Robot |
 | Smoke, fire | Certified smoke detector; the robot drives over and looks | Ceiling + robot |
 | Food left on the stove | Fixed temperature sensor facing the stove, plus a timer; the robot confirms | Kitchen + robot |
 | Water leak | Water sensors on the floor (under the washing machine and sinks) | Fixed spots + robot |
@@ -26,7 +26,7 @@ Steps 1 to 3 are written but not yet tried on a real robot.
 2. Stopping at obstacles and stairs
 3. Recognising a crying baby and alarm sounds, with phone notifications
 4. Fixed sensors: water, stove temperature
-5. Charging dock and returning to it
+5. Charging dock and returning to it (folding feet and backing in designed, tried in simulation; switching the dock on and finding it are open)
 6. Turning at the waist to look around without driving (parts designed, firmware written, tried in simulation)
 7. Useful arms: picking up small toys and putting them in a box (parts designed, firmware written, tried in simulation)
 8. Learning the house: "go and check the kitchen"

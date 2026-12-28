@@ -27,7 +27,7 @@ if "scene" in sys.argv:      # write the assembled robot for render.py instead o
         u_, f_, o_ = arms.POSES[RP]; y_, z_ = arms.elbow(u_); g_ = np.radians(f_); r_ = arms.FA + arms.GRIP + 4; c_ = 19. if "big" in RP else 11.
         put("toy", turn(m3.Manifold.cube((2 * c_,) * 3, True).rotate((-f_, 0, 0)).translate((arms.XC, y_ - r_ * np.cos(g_), z_ + r_ * np.sin(g_))), YAW), "toy")
     lift = 235 if ex else 0; back = -40 if ex else 0
-    pickle.dump((S, dict(HA=(0, AX, AZ + lift), HT=tilt, YAW=YAW, FY=hd.YP - size[2] - .15 + back)), open("robot_scene.pkl", "wb")); sys.exit()
+    pickle.dump((S, dict(HA=(0, AX, AZ + lift), HT=tilt, YAW=YAW, FLOOR=FLOOR, FY=hd.YP - size[2] - .15 + back)), open("robot_scene.pkl", "wb")); sys.exit()
 
 bad = 0; worst = {}
 def report(a, b, v, limit=1., where=""):

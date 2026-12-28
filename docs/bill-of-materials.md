@@ -1,4 +1,4 @@
-# Bill of materials (v0.4 draft)
+# Bill of materials (v0.5 draft)
 
 | Part | Qty | Notes |
 |---|---|---|
@@ -19,10 +19,14 @@
 | LiFePO4 4S pack, 26650 cells, 3.2 Ah, with 10 A BMS | 1 | About 104 x 65 x 27 mm; add a 10 A fuse |
 | LiFePO4 4S charger module, 20 V input, 1 A, 14.2 V | 1 | At most 48 x 19 x 12 mm. For the Roborock dock |
 | 12 V to 5 V converter, at least 3 A continuous | 1 | Board and lights |
-| Swivel caster, 30-40 mm wheel, with plate | 1 | Total height 54 mm at most. While it swivels, no part of it may reach further than **35 mm** from its axis, or it hits the charging feet |
+| Omni wheel, 58 mm, double row, 26 mm wide, 12 mm bore | 1 | Rear wheel. Often sold as "58 mm plastic omni wheel, NXT compatible" |
+| MG90S servo, 180° version | 2 | Folding charging feet, besides the four for the arms |
+| INMP441 microphone module (I2S) | 1 | The ears of the board. Optional: everything else works without it |
 | Nickel or brass strip, 10 x 0.3 mm, 50 mm long | 2 | Charging pads |
 | Bridge rectifier made of 4 x SS54 | 1 | Behind the charging pads, so their polarity does not matter |
-| M3 x 10 countersunk, nut | 4 | Charging feet |
+| M3 x 12, nut | 4 | Rear wheel fork |
+| M3 x 10 for plastic | 4 | Pods of the charging feet |
+| M5 x 45 bolt, locking nut, 2 washers | 1 | Axle of the rear wheel |
 | WS2812 LED strip, 144 per metre | 11 LEDs | Five per light bar, one behind the chest light |
 | Rocker switch, 19 x 13 mm opening, rated **10 A DC** | 1 | The usual 6 A 250 V AC rating is not enough |
 | DC socket for charging, 8 mm hole | 1 | |
@@ -45,7 +49,6 @@
 | M3 x 8 for plastic | 4 | Elbow plates |
 | M3 x 12 for plastic, washer | 2 | Pivot of the second finger |
 | Screws from the servo bags | | Horns, elbow and hand servos |
-| M4 x 12, nut | 4 | Caster |
 
 ## Small electronics
 

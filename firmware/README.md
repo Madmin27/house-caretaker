@@ -5,13 +5,17 @@
 | `lib/core/robot.h` | Every decision: speed control, safety, moves, battery. No hardware access, so it can be tested on a computer |
 | `lib/core/upper.h` | Waist and arms: allowed moves, interlocks, speeds |
 | `lib/core/protocol.h` | [Bluetooth messages](../docs/protocol.md) |
+| `lib/core/ears.h` | Hearing: from samples to the input of the sound model, and from its answers to events |
+| `src/listen.cpp` | Microphone and Google's sound model, see [hearing](../docs/hearing.md) |
+| `models/` | The model, 4 MB, Apache 2.0 |
 | `src/main.cpp` | Motors, encoders, sensors, lights and Bluetooth |
 | `src/pins.h` | [Wiring](../docs/wiring.md) and calibration |
-| `test/test_core.cpp` | Tests with a simulated robot |
+| `test/` | Tests with a simulated robot and synthetic sounds |
 
 ```sh
 g++ -std=c++17 -I lib/core test/test_core.cpp -o /tmp/test_core && /tmp/test_core
-pip install platformio
+g++ -std=c++17 -O2 -I lib/core test/test_ears.cpp -o /tmp/test_ears && /tmp/test_ears
+pip install platformio                                  # the first build fetches TensorFlow Lite Micro
 pio run -t upload && pio device monitor
 ```
 
@@ -24,4 +28,5 @@ The phone cannot switch these off.
 - Reversing at most 0.10 m/s and 30 cm, because there is no sensor at the back.
 - Driving stops after 0.5 s without a new command; every movement stops after 1 s without any message, or when the phone disconnects. It also stops when a wheel is stuck, an encoder disagrees with its motor, the robot is tipped, the charger is connected or the battery is below 11.6 V. Switches itself off below 10.8 V.
 - Waist and arms move only while the wheels stand still, along moves checked for collisions. The full list is in the [protocol](../docs/protocol.md#rules-for-the-waist-and-the-arms).
+- The charging feet are folded before the wheels turn. The sound model runs on the other core with the lowest priority and has no access to the motors.
 - A watchdog restarts the board when the control loop hangs.

@@ -27,7 +27,7 @@ The loads are estimates for a robot of about 2.4 kg and will be measured once th
 - 14.2 V instead of 14.6 V, because the robot keeps drawing a little current on the dock and the charger may never see the end of the charge.
 - A diode in front of the charger keeps the battery voltage off the open contacts.
 - Never connect the dock output directly to the battery.
-- The robot backs onto the dock, see [the dimensions](../hardware/v0.4#charging-dock). The firmware drives the last 36 cm slowly and stops when the 20 V arrive.
+- The robot backs onto the dock, see [the dimensions](../hardware/v0.4#charging-dock). The firmware drives the last 36 cm slowly with the feet down, and stops as soon as the feet feel more than 2.5 V. It reports *charging* only at 15 V or more.
 - **Measured on 28 December 2026:** 4.2 V on the contacts with no vacuum, and still 4.2 V with the contacts pressed down. So the dock has no mechanical switch. It gives 20 V only after it notices something electrical from the vacuum.
 - **To find out what that is:** the resistance between the two charging contacts under the vacuum (vacuum switched off, both ways round), and which contact of the dock is positive. Then try the same resistance across the contacts of the dock.
 - Never short the contacts, and never use less than 470 ohm for the test: at 20 V that is already 0.85 W.

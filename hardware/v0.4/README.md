@@ -1,8 +1,14 @@
-# Body v0.42
+# Body v0.5
 
 ![Looking ahead, turned with a wave, picking up a 40 mm block](../../docs/images/waist.png)
 
-New since v0.3:
+New in v0.5:
+
+- **More ground clearance:** 29 mm instead of 17 mm under the body, 21 mm under the fork of the rear wheel.
+- **Bigger wheels:** 94 mm with deep, staggered lugs, and a 58 mm omni wheel at the back instead of a small swivel caster.
+- **Folding charging feet.** They come down only for the dock. In v0.42 they hung 8 mm above the floor and caught on a 12 mm door sill.
+
+New in v0.41:
 
 - **It turns at the waist.** The phone and both arms turn together, 90 degrees to each side, while the wheels stay where they are.
 - **It holds almost any phone.** Four slim corner clamps, one bolt each, from 138 x 66 mm to 174 x 84 mm.
@@ -47,8 +53,8 @@ Fits by its published size, for example: Galaxy S7, S9 (with or without a case),
 | Weight | up to 50 g; 100 g worked in the simulation, 200 g slipped |
 | Aiming error | up to about 5 mm sideways, 15 mm lengthways |
 | Hand opening | 45 mm at the grip, 57 mm at the tips |
-| Lowest point when reaching | 4 mm above the floor, 53 mm ahead of the body |
-| Drop height | 130 mm under the fingers, into a box in front of or beside the robot |
+| Lowest point when reaching | 5 mm above the floor, 47 mm ahead of the body |
+| Drop height | 142 mm under the fingers, into a box in front of or beside the robot |
 | Shoulder load, arm stretched | 2.5 kgf.cm of about 9 (MG996R) |
 | Elbow load, arm stretched | 0.85 kgf.cm of about 1.8 (MG90S) |
 
@@ -58,25 +64,41 @@ Fits by its published size, for example: Galaxy S7, S9 (with or without a case),
 
 ## Size and balance
 
-308 mm wide over the arms, 223 mm high (hands down), about 2.5 kg, 64 % of it on the driven wheels.
+308 mm wide over the arms, 235 mm high (hands down), about 2.6 kg, 63 % of it on the driven wheels.
 
 | Situation | It would tip at |
 |---|---|
-| Arms at rest, looking ahead | 0.40 g forwards, 0.46 g sideways |
-| Both arms stretched forwards, a toy in each | 0.32 g forwards |
+| Arms at rest, looking ahead | 0.38 g forwards, 0.41 g sideways |
+| Both arms stretched forwards, a toy in each | 0.31 g forwards |
 | Turned 90 degrees, arms out, a toy in each | **0.16 g sideways** |
 
 So the firmware lets it drive only with the waist straight and the arms at rest or lifted, and turns or picks up only while it stands still.
 
 ## Stair sensors
 
-One sensor sits on the nose of each fender, straight ahead of its wheel, and sees the floor 78 mm ahead of the axle. In the simulation each wheel stops at least 16 mm before the edge, also when the robot meets it at an angle of up to 70 degrees. With the sensors in the middle of the body, as in v0.4, a wheel went 32 mm over the edge at 55 degrees.
+One sensor sits on the nose of each fender, straight ahead of its wheel, and sees the floor 82 mm ahead of the axle. In the simulation each wheel stops at least 19 mm before the edge, also when the robot meets it at an angle of up to 70 degrees. With the sensors in the middle of the body, as in v0.4, a wheel went 32 mm over the edge at 55 degrees.
+
+## Sills and carpets
+
+From the [simulation](../../simulation), with a tyre that grips well (friction 1.0):
+
+| | Straight on | At 10 degrees | At 25 degrees |
+|---|---|---|---|
+| Sill up to 12 mm | crosses | crosses | crosses |
+| Sill 15 mm | crosses | crosses | does not |
+| Sill 18-20 mm | crosses, without reserve | not reliable | does not |
+| Carpet, 12 mm | climbs on and off, turns, drives | | climbs on (20 degrees) |
+| Deep pile, 18 mm | does not climb on | | does not |
+
+- When it does not get over, it stands safely.
+- **The tyre decides.** With friction 0.8 it still crosses 15 mm straight on at full speed, with 0.6 only 12 mm. Print it as soft as your printer allows; TPU 85A is better than 95A.
+- Fringes, loose cables and hair in the rollers of the omni wheel are not simulated.
 
 ## Charging dock
 
 ![On the dock of a Roborock S5 Max](../../docs/images/dock.png)
 
-The robot backs onto the dock of a Roborock S5 Max (CDZ11RR or CDZ12RR). Its caster rolls into the channel of the dock, and two springy feet lie on the contacts from above.
+The robot backs onto the dock of a Roborock S5 Max (CDZ11RR or CDZ12RR). Its rear wheel rolls into the channel of the dock. Two feet, each on an MG90S servo, swing down 90 degrees before it backs in, and their springy pads slide onto the contacts from above.
 
 | Measured on the dock, from photographs, about ±2 mm | |
 |---|---|
@@ -87,7 +109,8 @@ The robot backs onto the dock of a Roborock S5 Max (CDZ11RR or CDZ12RR). Its cas
 
 - In the simulation it charges when it arrives up to 9 mm off centre. From 30 cm away it must point at the dock within about 1 degree. It cannot steer onto the dock by itself yet; that needs infrared receivers at the back.
 - **Not solved: switching the dock on.** Without a vacuum the contacts carry only 4.2 V, also when they are pressed down. The dock waits for something electrical from the vacuum before it gives 20 V.
-- The feet bend up by about 4 mm on the dock and further on door sills. They hang 8 mm above the floor.
+- Folded, the feet are 35 mm above the floor, higher than the bottom of the body. The wheels wait until they are up.
+- If the dock keeps waiting at 4 V, the robot notices that it has arrived and stays there, but reports no charging.
 
 ## Printing
 
@@ -107,16 +130,18 @@ About 1.3 kg of plastic at most.
 | `head_cradle` | 1 | 135 x 62 x 37 | White |
 | `head_clamp_…_right`, `_left` | 2 + 2 | 34 x 30 x 16 or 20 | Blue. `slim` or `case`, not both |
 | `fender_right`, `_left` | 1 + 1 | 40 x 109 x 33 | Blue. Supports |
-| `wheel_rim` | 2 | 74 x 74 x 22 | Grey, 40 % infill |
-| `wheel_tire_TPU` | 2 | 80 x 80 x 22 | **TPU 95A**, 3 walls, 15 % infill |
+| `wheel_rim` | 2 | 80 x 80 x 22 | Grey, 40 % infill |
+| `wheel_tire_TPU` | 2 | 94 x 94 x 22 | **TPU 85A**, or 95A if that is all there is. 3 walls, 10-15 % infill |
 | `arm_upper_right`, `_left` | 1 + 1 | 127 x 32 x 59 | Blue. Supports under the arm |
 | `arm_hand_right`, `_left` | 1 + 1 | 73 x 45 x 29 | White. Supports |
 | `arm_elbow_plate_right`, `_left` | 1 + 1 | 37 x 27 x 5 | Blue |
 | `arm_finger_driven_…`, `arm_finger_follower_…` | 2 + 2 | 74 x 28 x 30 | Black, 5 walls for the gear teeth. Supports |
 | `arm_pad_TPU` | 4 | 37 x 28 x 10 | **TPU 95A**, pushed onto the fingers |
 | `light_bar`, `chest_light` | 2 + 1 | 39 x 7 x 4, 25 x 25 x 4 | Clear or translucent |
-| `charge_foot_left`, `_right` | 1 + 1 | 46 x 55 x 29 | Black, standing on the flat side, 100 % infill |
-| `caster_shim` | 2 | 40 x 40 x 2 | Only if the caster is too short |
+| `rear_fork` | 1 | 56 x 34 x 45 | Black, 50 % infill. Printed upside down |
+| `rear_bush` | 1 | 12 x 12 x 28 | 100 % infill |
+| `foot_pod_left`, `_right` | 1 + 1 | 21 x 39 x 33 | Blue. Printed upside down, supports in the opening |
+| `charge_foot_left`, `_right` | 1 + 1 | 43 x 18 x 20 | Black, standing on the flat side, 100 % infill |
 
 Assembly: [docs/assembly.md](../../docs/assembly.md).
 

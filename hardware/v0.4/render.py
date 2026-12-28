@@ -27,7 +27,7 @@ def poly(pts,y=meta["FY"]*.01):
 def eye(cx,cz,a,b,n=3.2): return [(cx+a*math.copysign(abs(math.cos(t))**(2/n),math.cos(t)),cz+b*math.copysign(abs(math.sin(t))**(2/n),math.sin(t))) for t in np.linspace(0,2*math.pi,72,endpoint=False)]
 for s in(1,-1): poly(eye(s*30,5,11.5,15.5))
 t=np.linspace(math.pi*1.18,math.pi*1.82,30);poly([(13*math.cos(k),-13+11*math.sin(k)) for k in t]+[(9.8*math.cos(k),-12.6+7.6*math.sin(k)) for k in t[::-1]])
-root.rotation_euler=(0,0,math.radians(float(A.get("spin","0"))))
+root.rotation_euler=(0,0,math.radians(float(A.get("spin","0"))));root.location.z=-meta["FLOOR"]*.01
 # floor and lights
 floor=A.get("floor","light")
 pr=[(-14,0),(7,0)]+[(7+4*math.sin(t),4-4*math.cos(t)) for t in np.linspace(.1,math.pi/2,16)]+[(11,16)]
