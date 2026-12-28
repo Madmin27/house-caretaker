@@ -21,7 +21,7 @@ json.dump({"name": "esp-tflite-micro", "version": tag, "frameworks": "*", "platf
     "srcFilter": ["-<*>", "+<tensorflow/lite/micro/*.cc>", "-<tensorflow/lite/micro/*test*.cc>", "+<tensorflow/lite/micro/tflite_bridge/*.cc>", "+<tensorflow/lite/micro/memory_planner/greedy*.cc>", "+<tensorflow/lite/micro/memory_planner/linear*.cc>",
                   "+<tensorflow/lite/micro/arena_allocator/*.cc>", "+<tensorflow/lite/kernels/kernel_util.cc>", "+<tensorflow/lite/kernels/internal/*.cc>", "+<tensorflow/lite/kernels/internal/reference/*.cc>",
                   "+<tensorflow/lite/core/c/common.cc>", "+<tensorflow/lite/core/api/*.cc>", "+<tensorflow/lite/schema/schema_utils.cc>"] + [f"+<{K}{k}.cc>" for k in KERNELS],
-    "flags": INC + ["-DTF_LITE_STATIC_MEMORY", "-DTF_LITE_DISABLE_X86_NEON", "-DESP_NN", "-DCONFIG_NN_OPTIMIZED=1", "-O3", "-w", "-ffunction-sections", "-fdata-sections"]}},
+    "flags": INC + ["-DTF_LITE_STATIC_MEMORY", "-DTF_LITE_DISABLE_X86_NEON", "-DESP_NN", "-DCONFIG_NN_OPTIMIZED=1", "-fno-exceptions", "-fno-rtti", "-O3", "-w", "-ffunction-sections", "-fdata-sections"]}},
     open(os.path.join(T, "library.json"), "w"), indent=1)
 json.dump({"name": "esp-nn", "version": "1.1.0", "frameworks": "*", "platforms": "*", "build": {
     "srcDir": "src", "includeDir": "include", "libArchive": True, "srcFilter": ["-<*>", "+<*/*_ansi.c>", "+<*/*_opt.c>", "+<*/*_esp32s3.c>", "+<*/*_esp32s3.S>"],
