@@ -12,7 +12,7 @@ ZT = 93.                      # flat deck, the upper body turns above it
 YA, ZA, RW = -35., 40., 40.   # wheel axle and wheel radius
 WX, WW = 75., 22.             # inner face of the wheel, wheel width
 AX = 46.                      # turning axis of the upper body
-CY = 68.                      # caster swivel axis
+CY, CS = 74., 35.             # caster swivel axis, and the largest radius its wheel may sweep
 W = 3.                        # wall
 MOTOR_FACE = 69.              # gearbox face, against the tub side wall
 
@@ -25,6 +25,8 @@ ZBR = ZR - BRG_T                             # bottom of the bearing
 ZC = ZT + 1.                                 # front face of the waist servo, underside of the upper body
 HORN_Z = ZC - 4.4                            # the disc horn of the waist servo stands on this face
 RING_SCREWS = [(37. * np.cos(a), AX + 37. * np.sin(a)) for a in np.radians((45, 135, 225, 315))]
+FOOT_SCREWS = [(27., 72.), (27., 88.)]       # charging feet, M3x10 countersunk with nut
+PAD_X, PAD_Y, PAD_Z = 40., 52., 8.           # middle of the charging pads; the contacts of the dock are 80 mm apart and 14 mm high
 BATT = (55., -21., 11.)                      # battery opening: half length, y0, y1
 LBX, LBZ = 33.5, 48.5                                   # light bar centre
 NOSE, NOSE_TILT = (88., -91., 60.), 20.      # stair sensors: one on the tip of each fender, straight ahead of its wheel, looking down and a little forwards
@@ -100,7 +102,7 @@ def main_plate(p):
     d = U(d, np.maximum(np.maximum(np.abs(q.x - 58.5) - 1.5, slab(q.y, -46, 10)), slab(q.z, ZP - .1, ZP + 5)),        # stiffeners
           np.maximum(np.maximum(np.abs(q.x) - 55, np.abs(q.y - 14.2) - 1.4), slab(q.z, ZP - .1, ZP + 5)))
     d = cut(d, B(q, -1, BATT[0], BATT[1], BATT[2], 40, 80))
-    for x, y in SCREWS_THROUGH + SCREWS_REAR: d = cut(d, Z(q, x, y, 1.7, 40, 80))
+    for x, y in SCREWS_THROUGH + SCREWS_REAR + FOOT_SCREWS: d = cut(d, Z(q, x, y, 1.7, 40, 80))
     for x, y in ((28, -62), (30, 27)): d = cut(d, np.maximum(rrect(q.x - x, q.y - y, 8, 5, 3), slab(q.z, 40, 80)))    # cables
     for a in (45, 135):                                                                                                  # caster
         c, s = np.cos(np.radians(a)), np.sin(np.radians(a)); y = p.y - CY; u, v = c * p.x + s * y, -s * p.x + c * y
@@ -194,6 +196,17 @@ def caster_shim(p):
         c, s = np.cos(np.radians(a)), np.sin(np.radians(a)); u, v = c * p.x + s * p.y, -s * p.x + c * p.y
         d = cut(d, np.maximum(slot(np.abs(u) - 19, v, 5, 2.2), slab(p.z, -1, 3)))
     return d
+LEAF = [(88., 16.), (82., 16.), (PAD_Y + 6, PAD_Z + 1.2), (PAD_Y - 6, PAD_Z + .5), (PAD_Y - 10, PAD_Z + 3), (PAD_Y - 14, PAD_Z + 8)]
+def charge_foot(p):    # left foot. A thin leaf presses the pad onto the contact and gives way when the robot drives over a sill
+    d = B(p, 21, 50, 67, 92, ZS - 4, ZS - .02)                                                                                           # x = 50 is the side it is printed on
+    post = U(B(p, 39, 50, 81, 92, 15.5, ZS), np.maximum(B(p, 39, 50, 71, 92, 15, ZS), (60. - p.y + (p.z - ZS) * -.45)))                      # leans back, clear of the caster
+    d = U(d, post)
+    leaf = np.full_like(p.x, 1e3)
+    for (y0, z0), (y1, z1) in zip(LEAF, LEAF[1:]): leaf = np.minimum(leaf, cap(P(p.x * 0, p.y, p.z), (0, y0, z0), (0, y1, z1), .6, .6))
+    d = U(d, np.maximum(leaf, slab(p.x, 27.5, 50)))
+    d = cut(d, np.maximum(L(p.x, p.y - CY) - CS - 1.2, slab(p.z, 0, ZS - 4)))
+    for x, y in FOOT_SCREWS: d = cut(d, np.maximum(L(p.x - x, p.y - y) - 1.7 - np.clip(ZS - 2.3 - p.z, 0, 1.7), slab(p.z, 40, 60)))
+    return cut(d, X(p, 86, 24, 1.6, 30, 60), B(p, 47.2, 48.4, PAD_Y - 5, PAD_Y + 5, 5, 14), B(p, 29, 30.2, PAD_Y - 5, PAD_Y + 5, 5, 14))       # cable; two slots hold the metal strip, 10 mm wide, across the pad
 def light_bar(p):      # local: z=0 is the outer face
     return U(np.maximum(rrect(p.x, p.y, 18.5, 3.3, 2.8), slab(p.z, 0, 3.4)), np.maximum(rrect(p.x, p.y, 19.6, 3.1, 2), slab(p.z, 3.1, 4.4)))
 def chest_light(p):    # ring and dot, z=0 is the outer face
@@ -212,6 +225,7 @@ PARTS = {
     "wheel_rim": (rim, 2, (-1, 23, -37, 37, -37, 37), .4, (0, 90, 0), "metal"),
     "wheel_tire_TPU": (tire, 2, (-1, 23, -41, 41, -41, 41), .4, (0, 90, 0), "rubber"),
     "caster_shim": (caster_shim, 2, (-21, 21, -21, 21, -1, 3), .4, (0, 0, 0), "metal"),
+    "charge_foot_left": (charge_foot, 1, (20, 51, 35, 93, 6, 55), .25, (0, 90, 0), "dark"),
     "light_bar": (light_bar, 2, (-23, 23, -6, 6, -1, 5), .3, (180, 0, 0), "glow"),
     "chest_light": (chest_light, 1, (-15, 15, -15, 15, -1, 5), .3, (180, 0, 0), "glow"),
 }

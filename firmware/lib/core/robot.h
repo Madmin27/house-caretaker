@@ -16,6 +16,8 @@ struct Config {
     float maxSpeed = 0.25f, maxTurn = 2.0f, creepSpeed = 0.06f, reverseSpeed = 0.10f;
     float accel = 0.5f, brake = 2.0f, turnAccel = 6.f, turnBrake = 15.f;
     float reverseBudget = 0.30f;                  // there is no sensor at the back
+    // charging dock: back up slowly until the contacts carry the charging voltage
+    float dockSpeed = 0.05f, dockSettle = 0.08f, dockReach = 0.36f, undockDistance = 0.25f;
     // sensors
     uint16_t obstacleStopMm = 150, obstacleGoMm = 180, obstacleSlowMm = 400;
     uint16_t cliffMm = 100, cliffMinMm = 25;      // floor is ~64 mm away along the sensor axis; calibrate. Below the minimum something covers the sensor
@@ -118,6 +120,7 @@ public:
             case Op::Light: light = k.light; r = k.r; g = k.g; b = k.bl; break;
             case Op::ClearFault: state.fault = Fault::None; left_.reset(); right_.reset(); break;
             case Op::Move: startMove(k.a / 1000.f, k.b / 10.f * float(M_PI) / 180.f); break;
+            case Op::Dock: startDock(k.a == 1); break;
             case Op::Arm: upperCommand(upper.move(k.a, Pose(k.b))); break;
             case Op::Hand: upperCommand(upper.hand(k.a, k.b / 100.f)); break;
             case Op::Waist: upperCommand(upper.turn(k.a)); break;
@@ -151,6 +154,9 @@ public:
         if (!alive && aliveBefore_) stop();                         // the phone went away; the arms stop and keep holding
         aliveBefore_ = alive;
         float v = 0.f, w = 0.f;
+        chargeTime_ = in.charging ? chargeTime_ + dt : 0.f;         // a few millimetres further, so the pads do not stop on the edge of the contacts
+        if (state.move == MoveState::Running && docking_ && chargeTime_ >= cfg.dockSettle) { state.move = MoveState::Done; docking_ = false; }   // arrived
+        if (state.move != MoveState::Running) docking_ = undocking_ = false;
         if (state.move == MoveState::Running) runMove(ds, da, dt, v, w);
         else if (driveAge_ <= cfg.linkTimeout) { v = wantV_; w = wantW_; }
         else if (wantV_ != 0.f || wantW_ != 0.f) flags |= LinkTimeout;
@@ -178,9 +184,10 @@ public:
                 if (v > limit) { v = limit; flags |= ObstacleSlow; }
             }
         } else if (v < 0.f) {
-            const float room = std::sqrt(2.f * cfg.accel * std::max(0.f, reverseLeft_ - 0.005f));
+            const float left = docking_ ? 1.f : reverseLeft_;       // onto the dock: startDock has its own limit
+            const float room = std::sqrt(2.f * cfg.accel * std::max(0.f, left - 0.005f));
             v = -std::min({-v, cfg.reverseSpeed, room});
-            if (reverseLeft_ < 0.01f) { v = 0.f; flags |= ReverseLimit; }
+            if (left < 0.01f) { v = 0.f; flags |= ReverseLimit; }
         }
         if (in.imu) {
             flags |= ImuPresent;
@@ -188,7 +195,7 @@ public:
             if (tipTime_ > 0.15f) state.fault = Fault::Tipped;
         }
         if (in.charging) flags |= Charging;
-        const bool off = state.fault != Fault::None || empty_ || in.charging;
+        const bool off = state.fault != Fault::None || (empty_ && !docking_) || (in.charging && !undocking_ && !docking_);
         if (off) { v = w = 0.f; }
 
         // --- smooth ramps; braking is always quicker than speeding up
@@ -212,8 +219,11 @@ public:
         Fault f = Fault::None;
         const float ul = left_.step(cfg, v_ - (w_ + hold) * cfg.track / 2.f, dl / dt, dt, f);
         const float ur = right_.step(cfg, v_ + (w_ + hold) * cfg.track / 2.f, dr / dt, dt, f);
+        if (f == Fault::Stall && docking_) {                         // pushed against the dock beside the contacts: not a fault, just a miss
+            f = Fault::None; docking_ = false; state.move = MoveState::Aborted; v_ = w_ = 0.f; left_.reset(); right_.reset();
+        }
         if (f != Fault::None && state.fault == Fault::None) state.fault = f;
-        if (state.fault == Fault::None && !empty_ && !in.charging) {
+        if (!off) {
             const float supply = std::max(volts_, 10.f);
             out.left = clampf(ul / supply, -1.f, 1.f); out.right = clampf(ur / supply, -1.f, 1.f);
         } else { v_ = w_ = 0.f; left_.reset(); right_.reset(); }
@@ -260,7 +270,7 @@ private:
         if (state.move == MoveState::Running) state.move = MoveState::Aborted;
     }
     void startMove(float dist, float angle) {
-        wantV_ = wantW_ = 0.f;
+        wantV_ = wantW_ = 0.f; docking_ = undocking_ = false;
         const bool one = (dist != 0.f) != (angle != 0.f);
         if (!one || std::fabs(dist) > 1.0f || std::fabs(angle) > 3.15f || dist < -cfg.reverseBudget) { state.move = MoveState::Aborted; return; }
         turning_ = angle != 0.f; remaining_ = turning_ ? angle : dist;
@@ -268,21 +278,28 @@ private:
         moveLimit_ = 3.f + std::fabs(remaining_) / (turning_ ? 0.4f : 0.05f);
         state.move = MoveState::Running;
     }
+    void startDock(bool in) {                                       // the app has already placed the robot with its back to the dock
+        if (!in && !(state.flags & Charging)) { state.move = MoveState::Aborted; return; }
+        wantV_ = wantW_ = 0.f; turning_ = false; docking_ = in; undocking_ = !in;
+        remaining_ = in ? -cfg.dockReach : cfg.undockDistance;
+        moveTime_ = heldTime_ = 0.f; moveLimit_ = 12.f; state.move = MoveState::Running;
+    }
     void runMove(float ds, float da, float dt, float& v, float& w) {
         remaining_ -= turning_ ? da : ds; moveTime_ += dt;
         const float left = std::fabs(remaining_), tol = turning_ ? 0.02f : 0.004f;
-        if (left < tol) { state.move = MoveState::Done; return; }
+        if (left < tol) { state.move = docking_ ? MoveState::Aborted : MoveState::Done; return; }      // no charge after the whole way: missed it
         if (moveTime_ > moveLimit_) { state.move = MoveState::Aborted; return; }
         const float top = turning_ ? 1.2f : 0.18f, low = turning_ ? 0.25f : 0.03f, a = turning_ ? 2.f : 0.25f;
-        const float s = std::copysign(clampf(std::sqrt(2.f * a * left), low, top), remaining_);
+        float s = std::copysign(clampf(std::sqrt(2.f * a * left), low, top), remaining_);
+        if (docking_ || undocking_) s = clampf(s, -cfg.dockSpeed, cfg.dockSpeed);
         (turning_ ? w : v) = s;
     }
 
     Wheel left_, right_;
     float wantV_{0}, wantW_{0}, driveAge_{1e6f}, quiet_{1e6f}, v_{0}, w_{0};
     float reverseLeft_, volts_{0}, offTime_{0}, cliffHold_{0}, tipTime_{0};
-    bool empty_{false}, blocked_{false}, aliveBefore_{false}, turning_{false}, refused_{false};
-    float drift_{0}, remaining_{0}, moveTime_{0}, moveLimit_{0}, heldTime_{0};
+    bool empty_{false}, blocked_{false}, aliveBefore_{false}, turning_{false}, docking_{false}, undocking_{false}, refused_{false};
+    float chargeTime_{0}, drift_{0}, remaining_{0}, moveTime_{0}, moveLimit_{0}, heldTime_{0};
     float head_{0}, headTarget_{0};
 };
 

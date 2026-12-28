@@ -28,6 +28,7 @@ Every command is `op, seq, data…`. The board reports the last `seq` it has acc
 | 8 | Hand | `u8` side, `u8` percent open | Not in the rest pose |
 | 9 | Waist | `i8` degrees, positive to the left | -88…+88, refused while an arm is down |
 | 10 | Upper body | `u8` 0 off, 1 on, 2 park | On: only after a person has put the arms into the rest position |
+| 12 | Dock | `u8` 1 back onto the dock, 0 leave it | Backs up at 5 cm/s, at most 36 cm, until the contacts carry the charging voltage. The app first places the robot with its back to the dock |
 | 11 | Keep alive | | Send at least every 0.5 s when nothing else is sent; after 1 s of silence every movement stops |
 
 Left and right are the robot's own.
@@ -44,7 +45,7 @@ Left and right are the robot's own.
 
 | Byte | Type | Meaning |
 |---|---|---|
-| 0 | u8 | Protocol version, 2 |
+| 0 | u8 | Protocol version, 3 |
 | 1 | u8 | Last accepted `seq` |
 | 2 | u16 | Flags, below |
 | 4 | u16 | Battery, mV (0 = not measured) |

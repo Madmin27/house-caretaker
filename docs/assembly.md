@@ -17,6 +17,7 @@ Left and right are the robot's own. In the part names too.
 1. **Motors** into the tub from above, gearbox face against the side wall, two M3 x 6 machine screws each from the outside.
 2. **Sensors**: one VL53L0X in the middle of the tub looking ahead, one in the pocket on the nose of each fender looking down. Their cables go through the holes at the front corners of the cover. Light strips behind the two bars.
 3. **Caster** under the main plate with four M4 x 12 screws. The robot must stand level: add `caster_shim` parts if the caster is shorter than 54 mm.
+   Then the **charging feet** beside it, two M3 x 10 countersunk screws and nuts each. Lay a nickel strip across each pad, push its ends through the two slots and solder the wire on top. Swivel the caster all the way round: it must not touch the feet.
 4. **Boards** on the main plate: motor drivers, 5 V converter and ESP32 at the front, USB module for the phone in the middle, charger at the back. Cable ties go through the slots.
 5. **Upper body, on the table.** Waist servo onto `turret_floor`, shaft down through the hub, four M3 x 8 into the ears. The two 6 V converters go beside it, the servo driver behind it.
    **Shoulder servos** into `turret_shell` from the inside, four M3 x 10 and nuts each. Lower the shell onto the floor, four M3 x 12 from below. These four screws cannot be reached later.

@@ -18,6 +18,7 @@ wheel = (B0["wheel_rim"] + B0["wheel_tire_TPU"]).translate((WX, YA, ZA))
 bar = B0["light_bar"].mirror((0, 0, 1)).rotate((90, 0, 0))
 base = {"tub": B0["base_tub"], "battery_door": B0["base_battery_door"], "main_plate": B0["base_main_plate"], "cover": B0["base_cover"], "waist_ring": B0["waist_ring"],
         "fenders": B0["fender_left"] + mir(B0["fender_left"]), "wheels": wheel + mir(wheel),
+        "charge_feet": B0["charge_foot_left"] + mir(B0["charge_foot_left"]),
         "light_bars": bar.translate((LBX, YF, LBZ)) + bar.translate((-LBX, YF, LBZ)), "chest_light": B0["chest_light"].mirror((0, 0, 1)).rotate((90, 0, 0)).translate((0, YF, 71))}
 upper = {"floor": T0["turret_floor"], "shell": T0["turret_shell"], "neck": T0["neck"], "keeper": B0["waist_keeper"]}
 def phone(l, w, th): return m3.Manifold.batch_hull([m3.Manifold.cylinder(th, 9, 9, 48, True).rotate((90, 0, 0)).translate((sx * (l / 2 - 9), hd.YP - th / 2, sz * (w / 2 - 9))) for sx in (1, -1) for sz in (1, -1)])
@@ -37,7 +38,7 @@ def arm_servos(up, fore):    # elbow and hand MG90S, in the frame of the upper b
 # ---------------------------------------------------------------- bought parts, simplified
 motor = cylx(YA, ZA, 12.5, MOTOR_FACE - 21, MOTOR_FACE - .02) + cylx(YA, ZA, 12.2, MOTOR_FACE - 60.7, MOTOR_FACE - 21) + cylx(YA, ZA, 3.5, MOTOR_FACE - 1, MOTOR_FACE + 2.5) + cylx(YA, ZA, 2, MOTOR_FACE, MOTOR_FACE + 11)
 coupler = cylx(YA, ZA, 7., 72.4, 84.7)
-caster = cylz(0, CY, 41, 0, 50) + bx(-19, 19, CY - 19, CY + 19, 50, ZS)
+caster = cylz(0, CY, CS, 0, 50) + bx(-19, 19, CY - 19, CY + 19, 50, ZS)
 bcomp = {"motors": motor + mir(motor), "couplers": coupler + mir(coupler), "caster sweep": caster, "bearing": cylz(0, AX, BRG_R, ZBR, ZR) - cylz(0, AX, BRG_r, ZBR - 1, ZR + 1), "battery 104x27x66": bx(-52, 52, -19, 8, 22.5, 88.5),
          "ESP32-S3 board": bx(-32, 32, -50, -21, 74, 88), "motor drivers": bx(-52, -26, -52, -26, 63, 72) + bx(26, 52, -52, -26, 63, 72), "5 V converter": bx(-22, 22, -73, -52, 60, 73), "charger module 48x19x12": bx(-24, 24, 68, 87, 60, 72), "phone charger 5 V 45x22x14": bx(-22, 22, 16, 38, 60, 74)}
 tilt_servo = bx(XS - 27.5, XS + 10.5, -10, 10, AZ - 30.5, AZ + 10.2) + bx(XS, XS + 2.5, -10, 10, AZ - 37.4, AZ + 17.2) + cylx(0, AZ, 3, XS + 10, XS + 14) + cylx(0, AZ, 10, XS + 14.6, XS + 16.9)
@@ -73,3 +74,15 @@ def balance(rp, lp, yaw, toy=0.):
     m, c = total(MB + [(g, (c_ * v[0] - s_ * v[1], s_ * v[0] + c_ * v[1] + AX, v[2])) for g, v in upper_mass(rp, lp, toy)])
     b = CY - YA; h = WX + WW / 2; s = (CY - c[1]) / b * h                # support: two wheels in front, caster behind
     return m, c, (c[1] - YA) / c[2], (CY - c[1]) / c[2], (s - abs(c[0])) * b / np.hypot(h, b) / c[2], (CY - c[1]) / b
+
+# ---------------------------------------------------------------- the charging dock of a Roborock S5 Max (CDZ11RR / CDZ12RR)
+# Measured from photographs with a ruler, about +-2 mm. Local axes: y = 0 is the line of the two contacts, +y towards its back.
+DOCK = dict(contact_x=40., contact_z=14., deck=10., width=120., tip=-52., channel=25., channel_end=29., face=49., back=99., body_w=130., height=98.)
+def dock_solid():
+    D = DOCK; hw = D["width"] / 2; hull = lambda pts: m3.Manifold.hull_points(np.array(pts, float))
+    wing = hull([(x, y, z) for x in (D["channel"] + 4, hw) for y, z in ((-34, 0), (-34, 1.5), (-14, D["deck"]), (D["face"] + 6, D["deck"]), (D["face"] + 6, 0))])
+    base = m3.Manifold.cylinder(2.5, 75, 75, 96).translate((0, 23, 0)) ^ bx(-hw, hw, D["tip"], D["face"] + 6, 0, 2.5)
+    end = bx(-hw, hw, D["channel_end"] + 3, D["face"] + 6, 0, D["deck"]); r = (D["back"] - D["face"]) / 2; yc = D["face"] + r
+    body = m3.Manifold.batch_hull([cylz(s * (D["body_w"] / 2 - r), yc, r, 0, D["height"]) for s in (1, -1)])
+    return wing + mir(wing) + base + end + body
+def dock_contacts(press=0.): return sum((bx(s * 40 - 2.4, s * 40 + 2.4, -6, 6, DOCK["deck"] - 2, DOCK["contact_z"] - press) for s in (1, -1)), m3.Manifold())

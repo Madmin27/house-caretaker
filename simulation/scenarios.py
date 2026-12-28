@@ -70,4 +70,13 @@ def picking():
         s = robot(FLOOR + toy("toy", (G[0] + e[0], G[1] + e[1], d / 2 + .0005), d / 2, rng.uniform(.005, .05), shape=kind, yaw=rng.uniform(0, 90))); pick(s, int(w), d * 1000, side); s.run(1); good = s.d.body("toy").xpos[2] > .09; n += 1; ok += good
         if not good: print("        missed:", kind, f"{d * 1000:.0f} mm, waist {w:.0f}")
     result("picking up 24 random toys, 5 mm aiming error", ok >= 20, f"{ok} of {n} lifted")
+def backing(dx=0., da=0., dist=.30, dock=True):
+    s = Robot(scene=FLOOR + (dock_scene(0, B.PAD_Y / 1000 + dist, 0) if dock else "")); s.place(dx / 1000, 0, np.radians(da)); s.pose(snap=True)
+    s.d.qpos[s.J("swivel")] = 1.4; mujoco.mj_forward(s.m, s.d); s.last = [s.wheel(n) for n in "lr"]; s.run(.3); s.wake(); s.max_tilt = 0; return s       # the caster stands sideways, as after turning round
+@case
+def dock():
+    good = [d for d in range(-12, 13, 3) if (lambda s: s.dock_in() and (s.run(1) or s.charging))(backing(d))]; result("backing onto the dock, off centre", {-6, -3, 0, 3, 6} <= set(good), f"charges from {min(good)} to {max(good)} mm off centre")
+    s = backing(); s.dock_in(); s.run(.5); y = s.pos()[1]; s.run(2, (200, 0)); result("drive command while charging", s.charging and abs(s.pos()[1] - y) < .002, "refused, stays on the contacts"); result("   leaving the dock", s.dock_out() and not s.charging and s.move(0, 45), "drives off and turns")
+    s = backing(20); ok = s.dock_in(); s.run(.5); result("20 mm beside the dock", not ok and upright(s) and s.st[2] == 0, "gives up without a fault"); result("   pulling away for another try", s.move(250), "")
+    good = [a for a in (-3, -2, -1, 0, 1, 2, 3) if (lambda s: s.dock_in() and (s.run(1) or s.charging))(backing(0, a))]; print(f"      note: without steering it must point at the dock within {min(good)} to {max(good)} degrees, 30 cm away")
 print("RESULT:", "all good" if all(R) else f"{R.count(False)} problems"); sys.exit(not all(R))

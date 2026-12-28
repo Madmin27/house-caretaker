@@ -11,7 +11,8 @@ battery + ── 10 A fuse ── switch ──┬── DRV8871 (left)   VM
                                    ├── (through the waist) ── 12 V → 5 V USB module, 2 A ── phone
                                    └── 12 V → 5 V converter, 3 A ──┬── Schottky SS54 ── ESP32-S3  5V pin
                                                                    └── WS2812 LEDs
-charge socket 20 V ── SS54 ── LiFePO4 charger (14.2 V, 1 A) ── fuse 2 A ── battery (through the BMS)
+charge socket 20 V ── SS54 ──┐
+charging feet ── bridge of 4 x SS54 ──┴── LiFePO4 charger (14.2 V, 1 A) ── fuse 2 A ── battery (through the BMS)
 ```
 
 - All grounds are connected together.

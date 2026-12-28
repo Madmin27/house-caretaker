@@ -19,7 +19,7 @@ to your own phone. Where it is going: see the [roadmap](docs/roadmap.md).
 
 | Folder | Contents | Status |
 |---|---|---|
-| [`hardware/v0.4`](hardware/v0.4) | Body with a turning waist, universal phone holder, wheels and motorised arms: 32 STL files and the scripts that make them | Parts fit in CAD; no test print yet |
+| [`hardware/v0.4`](hardware/v0.4) | Body with a turning waist, universal phone holder, wheels and motorised arms: 34 STL files and the scripts that make them | Parts fit in CAD; no test print yet |
 | [`simulation`](simulation) | Physics simulation driven by the real firmware logic, with household scenarios | All scenarios pass |
 | [`firmware`](firmware) | ESP32-S3 controller: motors, sensors, waist and arms, safety, Bluetooth | Builds, simulation tests pass; not run on a board yet |
 | [`android`](android) | Phone app: face, voice commands (English and Turkish), watch, alerts | Builds, runs on an emulator; not tried with a robot yet |

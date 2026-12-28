@@ -22,12 +22,14 @@ The loads are estimates for a robot of about 2.4 kg and will be measured once th
 
 ## Charging from a Roborock dock
 
-- Dock ratings differ by model: 20 V at 1.2 A, 1.5 A or 1.8 A. Read the label first.
-- The robot carries its own LiFePO4 charger: 20 V in, 14.2 V / 1.0 A out. That draws ~20 W (~1.0 A) from the dock and takes ~3.5 h.
+- The dock at hand belongs to a Roborock S5 Max (CDZ11RR or CDZ12RR): 20 V, 1.2 A, 28 W, 151 x 130 x 98 mm. Other Roborock docks give 20 V at 0.8 to 2.5 A.
+- The robot carries its own LiFePO4 charger: 20 V in, 14.2 V / 1.0 A out. That draws about 0.8 A from the dock and takes ~3.5 h.
 - 14.2 V instead of 14.6 V, because the robot keeps drawing a little current on the dock and the charger may never see the end of the charge.
 - A diode in front of the charger keeps the battery voltage off the open contacts.
 - Never connect the dock output directly to the battery.
-- **Open question:** about 4.2 V has been measured on the contacts of a dock with no robot on it. What makes it switch to 20 V is not confirmed.
-- To measure: label, contact voltage when empty and with the vacuum docked, contact spacing and height above the floor.
+- The robot backs onto the dock, see [the dimensions](../hardware/v0.4#charging-dock). The firmware drives the last 36 cm slowly and stops when the 20 V arrive.
+- **Measured on 28 December 2026:** 4.2 V on the contacts with no vacuum, and still 4.2 V with the contacts pressed down. So the dock has no mechanical switch. It gives 20 V only after it notices something electrical from the vacuum.
+- **To find out what that is:** the resistance between the two charging contacts under the vacuum (vacuum switched off, both ways round), and which contact of the dock is positive. Then try the same resistance across the contacts of the dock.
+- Never short the contacts, and never use less than 470 ohm for the test: at 20 V that is already 0.85 W.
 - The robot and the vacuum cannot use the same dock at the same time.
 - Do not open the dock: it contains mains voltage.

@@ -20,6 +20,7 @@ class ProtocolTest {
         assertEquals("0903d3", hex(Command.Waist(-45).encode(3)))
         assertEquals("0a0402", hex(Command.UpperBody(Upper.PARK).encode(4)))
         assertEquals("0b05", hex(Command.KeepAlive.encode(5)))
+        assertEquals("0c0601", hex(Command.Dock(true).encode(6)))
     }
 
     @Test fun decodesState() {

@@ -84,6 +84,19 @@ int main() {
     { Sim s; s.r.command(Sim::cmd(Op::Move, 800, 100)); CHECK(s.r.state.move == MoveState::Aborted); s.r.command(Sim::cmd(Op::Move, 5000)); CHECK(s.r.state.move == MoveState::Aborted); s.run(1); CHECK(s.travelled < .001f); }
     { Sim s; s.r.command(Sim::cmd(Op::Move, 800)); s.run(1); s.r.command(Sim::cmd(Op::Stop)); s.run(.5f); CHECK(s.r.state.move == MoveState::Aborted && std::fabs(s.vl) < .01f); }
     { Sim s; s.r.command(Sim::cmd(Op::Head, 90)); s.run(.1f); CHECK(s.out.headDeg < 8); s.run(1); CHECK(s.out.headDeg == 30); s.r.command(Sim::cmd(Op::Head, -90)); s.run(2); CHECK(s.out.headDeg == -10); }
+    // ---------------------------------------------------------------- charging dock
+    { const uint8_t d[] = {12, 1, 1}, e[] = {12, 1, 2}; Command c; CHECK(parse(d, 3, c) && c.op == Op::Dock && c.a == 1); CHECK(!parse(e, 3, c)); }
+    { Sim s; s.run(.2f); s.r.command(Sim::cmd(Op::Dock, 1)); float fast = 0; s.run(9, [&] { s.in.charging = s.x <= -.25f; fast = std::max(fast, -s.vl); });
+      CHECK(s.r.state.move == MoveState::Done && s.x < -.249f && s.x > -.266f && fast < .065f);      // stops on the contacts
+      s.r.command(Sim::cmd(Op::Drive, 200)); s.run(1); CHECK(s.x < -.249f);                           // and stays there
+      s.r.command(Sim::cmd(Op::Dock, 0)); s.run(8, [&] { s.in.charging = s.x <= -.25f; }); CHECK(s.r.state.move == MoveState::Done && std::fabs(s.x) < .02f);
+      s.r.command(Sim::cmd(Op::Dock, 1)); s.run(1); const float a0 = s.a; s.r.command(Sim::cmd(Op::Move, 0, 450)); s.run(2); CHECK(s.a - a0 > .7f); }   // a move right after docking runs at its own speed
+    { Sim s; s.run(.2f); s.r.command(Sim::cmd(Op::Dock, 1)); s.run(11); CHECK(s.r.state.move == MoveState::Aborted && s.x > -.38f && std::fabs(s.vl) < .005f); }   // nothing there: gives up
+    { Sim s; s.run(.2f); s.r.command(Sim::cmd(Op::Dock, 1)); s.run(2); s.alive = false; s.run(2); CHECK(s.r.state.move == MoveState::Aborted && std::fabs(s.vl) < .005f); }   // phone silent on the way
+    { Sim s; s.in.battery = 11.2f; s.run(5); CHECK(s.flag(BatteryEmpty)); s.r.command(Sim::cmd(Op::Dock, 1)); s.run(3); CHECK(s.x < -.08f); }   // nearly empty: the last way to the dock is still allowed
+    { Sim s; s.run(.2f); s.r.command(Sim::cmd(Op::Dock, 1)); s.run(2); s.stuck = true; s.run(4); CHECK(s.r.state.move == MoveState::Aborted && s.r.state.fault == Fault::None); s.stuck = false; s.r.command(Sim::cmd(Op::Move, 200)); s.run(4); CHECK(s.r.state.move == MoveState::Done); }   // misses the contacts and gets free again
+    { Sim s; s.run(.2f); s.r.command(Sim::cmd(Op::Dock, 0)); s.run(1); CHECK(s.x < .001f); }            // not on a dock: nothing to leave
+
     // ---------------------------------------------------------------- waist and arms
     auto up = [](Sim& s, Op op, int a = 0, int b = 0) { s.r.command(Sim::cmd(op, a, b)); s.step(); return !s.flag(UpperRefused); };
     auto ready = [&](Sim& s) { s.in.imu = true; s.run(.2f); up(s, Op::Upper, 1); s.run(4); };

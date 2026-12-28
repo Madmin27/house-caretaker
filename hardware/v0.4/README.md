@@ -1,4 +1,4 @@
-# Body v0.41
+# Body v0.42
 
 ![Looking ahead, turned with a wave, picking up a 40 mm block](../../docs/images/waist.png)
 
@@ -72,6 +72,23 @@ So the firmware lets it drive only with the waist straight and the arms at rest 
 
 One sensor sits on the nose of each fender, straight ahead of its wheel, and sees the floor 78 mm ahead of the axle. In the simulation each wheel stops at least 16 mm before the edge, also when the robot meets it at an angle of up to 70 degrees. With the sensors in the middle of the body, as in v0.4, a wheel went 32 mm over the edge at 55 degrees.
 
+## Charging dock
+
+![On the dock of a Roborock S5 Max](../../docs/images/dock.png)
+
+The robot backs onto the dock of a Roborock S5 Max (CDZ11RR or CDZ12RR). Its caster rolls into the channel of the dock, and two springy feet lie on the contacts from above.
+
+| Measured on the dock, from photographs, about ±2 mm | |
+|---|---|
+| Distance between the contacts | 80 mm |
+| Top of the contacts above the floor | 14 mm |
+| Contacts in front of the housing | 49 mm |
+| Channel between them | 50 mm wide |
+
+- In the simulation it charges when it arrives up to 9 mm off centre. From 30 cm away it must point at the dock within about 1 degree. It cannot steer onto the dock by itself yet; that needs infrared receivers at the back.
+- **Not solved: switching the dock on.** Without a vacuum the contacts carry only 4.2 V, also when they are pressed down. The dock waits for something electrical from the vacuum before it gives 20 V.
+- The feet bend up by about 4 mm on the dock and further on door sills. They hang 8 mm above the floor.
+
 ## Printing
 
 PETG, 0.2 mm layers, 4 walls, 20 % infill unless noted. The files are already in print orientation and fit a 200 x 200 mm bed.
@@ -98,6 +115,7 @@ About 1.3 kg of plastic at most.
 | `arm_finger_driven_…`, `arm_finger_follower_…` | 2 + 2 | 74 x 28 x 30 | Black, 5 walls for the gear teeth. Supports |
 | `arm_pad_TPU` | 4 | 37 x 28 x 10 | **TPU 95A**, pushed onto the fingers |
 | `light_bar`, `chest_light` | 2 + 1 | 39 x 7 x 4, 25 x 25 x 4 | Clear or translucent |
+| `charge_foot_left`, `_right` | 1 + 1 | 46 x 55 x 29 | Black, standing on the flat side, 100 % infill |
 | `caster_shim` | 2 | 40 x 40 x 2 | Only if the caster is too short |
 
 Assembly: [docs/assembly.md](../../docs/assembly.md).

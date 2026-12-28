@@ -5,12 +5,12 @@
 
 namespace hc {
 
-constexpr uint8_t PROTOCOL_VERSION = 2;
+constexpr uint8_t PROTOCOL_VERSION = 3;
 constexpr char SERVICE_UUID[] = "7a1e0001-5c3b-4e0a-9d42-6f1c8b2d9e10";
 constexpr char COMMAND_UUID[] = "7a1e0002-5c3b-4e0a-9d42-6f1c8b2d9e10";
 constexpr char STATE_UUID[]   = "7a1e0003-5c3b-4e0a-9d42-6f1c8b2d9e10";
 
-enum class Op : uint8_t { Drive = 1, Stop = 2, Head = 3, Light = 4, Move = 5, ClearFault = 6, Arm = 7, Hand = 8, Waist = 9, Upper = 10, KeepAlive = 11 };
+enum class Op : uint8_t { Drive = 1, Stop = 2, Head = 3, Light = 4, Move = 5, ClearFault = 6, Arm = 7, Hand = 8, Waist = 9, Upper = 10, KeepAlive = 11, Dock = 12 };
 enum class LightMode : uint8_t { Auto = 0, Solid = 1, Breathe = 2, Alarm = 3 };
 enum class MoveState : uint8_t { Idle = 0, Running = 1, Done = 2, Aborted = 3 };
 enum class Fault : uint8_t { None = 0, Stall = 1, Encoder = 2, Tipped = 3 };
@@ -28,6 +28,7 @@ struct Command {
     int16_t a{0}, b{0};                 // Drive: mm/s, mrad/s | Head: degrees | Move: mm, tenths of a degree
                                         // Arm: side (0 the robot's own left, 1 right), pose | Hand: side, percent open
                                         // Waist: degrees, positive to the robot's left | Upper: 0 off, 1 on, 2 park
+                                        // Dock: 1 back onto the charging contacts, 0 leave them
     LightMode light{LightMode::Auto};
     uint8_t r{0}, g{0}, bl{0};
 };
@@ -52,6 +53,7 @@ inline bool parse(const uint8_t* d, size_t n, Command& c) {
         case 9: if (n != 3) return false; k.op = Op::Waist; k.a = static_cast<int8_t>(d[2]); break;
         case 10: if (n != 3 || d[2] > 2) return false; k.op = Op::Upper; k.a = d[2]; break;
         case 11: if (n != 2) return false; k.op = Op::KeepAlive; break;
+        case 12: if (n != 3 || d[2] > 1) return false; k.op = Op::Dock; k.a = d[2]; break;
         default: return false;
     }
     c = k;

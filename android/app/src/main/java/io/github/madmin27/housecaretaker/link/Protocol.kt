@@ -4,7 +4,7 @@ import java.util.UUID
 
 /** Messages between the phone and the board. The same definitions are in firmware/lib/core/protocol.h and docs/protocol.md. */
 object Protocol {
-    const val VERSION = 2
+    const val VERSION = 3
     val SERVICE: UUID = UUID.fromString("7a1e0001-5c3b-4e0a-9d42-6f1c8b2d9e10")
     val COMMAND: UUID = UUID.fromString("7a1e0002-5c3b-4e0a-9d42-6f1c8b2d9e10")
     val STATE: UUID = UUID.fromString("7a1e0003-5c3b-4e0a-9d42-6f1c8b2d9e10")
@@ -34,6 +34,9 @@ sealed interface Command {
     data class Waist(val degrees: Int) : Command          // positive = to the robot's left
     data class UpperBody(val mode: Upper) : Command
 
+    /** Backs slowly onto the charging dock behind the robot, or leaves it. */
+    data class Dock(val enter: Boolean) : Command
+
     /** Sent while nothing else is: the board stops every movement after one second of silence. */
     data object KeepAlive : Command
 
@@ -57,6 +60,7 @@ sealed interface Command {
             is Waist -> frame(9, degrees.coerceIn(-88, 88))
             is UpperBody -> frame(10, mode.ordinal)
             KeepAlive -> frame(11)
+            is Dock -> frame(12, if (enter) 1 else 0)
         }
     }
 }
