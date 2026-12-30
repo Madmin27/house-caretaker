@@ -10,6 +10,7 @@
 #include <esp_task_wdt.h>
 
 #include "listen.h"
+#include "notice.h"
 #include "pins.h"
 #include "robot.h"
 
@@ -113,7 +114,7 @@ static int32_t encoderDelta(pcnt_unit_t unit, bool reversed) {
 
 // ------------------------------------------------------------------ distance sensors and IMU, in their own task.
 // If the bus hangs, the readings grow old and robot.h stops the robot.
-struct Shared { uint16_t mm[3] = {0xFFFF, 0xFFFF, 0xFFFF}; uint32_t at[3] = {0, 0, 0}; bool imu = false; float tilt = 0, yaw = 0; };
+struct Shared { uint16_t mm[3] = {0xFFFF, 0xFFFF, 0xFFFF}; uint32_t at[3] = {0, 0, 0}; bool imu = false; float tilt = 0, yaw = 0; uint16_t dust = NO_AIR; };
 static Shared shared;
 
 static bool imuWrite(uint8_t reg, uint8_t v) { Wire.beginTransmission(0x68); Wire.write(reg); Wire.write(v); return Wire.endTransmission() == 0; }
@@ -129,12 +130,20 @@ static bool imuRead(float& tilt, float& yaw) {                       // MPU-6050
     return true;
 }
 
+static uint16_t dustRead() {                                         // PMSA003I, PM2.5 for ordinary air
+    if (Wire.requestFrom(0x12, 32) != 32) return NO_AIR;
+    uint8_t b[32]; uint16_t sum = 0;
+    for (int i = 0; i < 32; i++) { b[i] = Wire.read(); if (i < 30) sum += b[i]; }
+    return b[0] == 0x42 && b[1] == 0x4D && sum == (b[30] << 8 | b[31]) ? uint16_t(b[12] << 8 | b[13]) : NO_AIR;
+}
+
 static void sensorTask(void*) {
     static VL53L0X tof[3];
     const int xshut[3] = {PIN_XSHUT_FRONT, PIN_XSHUT_LEFT, PIN_XSHUT_RIGHT};
     bool ok[3] = {false, false, false};
     uint32_t started = 0;
     float tilt = 0, yaw = 0;
+    uint32_t dustAt = 0;
     Wire.begin(PIN_SDA, PIN_SCL, 400000);
     Wire.setTimeOut(20);
     for (;;) {
@@ -165,6 +174,10 @@ static void sensorTask(void*) {
         }
         const bool imu = imuRead(tilt, yaw);
         portENTER_CRITICAL(&lock); shared.imu = imu; shared.tilt = tilt; shared.yaw = yaw; portEXIT_CRITICAL(&lock);
+        if (now - dustAt > 1000) {
+            dustAt = now; Wire.setClock(100000); const uint16_t d = dustRead(); Wire.setClock(400000);      // this sensor is slower than the others
+            portENTER_CRITICAL(&lock); shared.dust = d; portEXIT_CRITICAL(&lock);
+        }
         delay(5);
     }
 }
@@ -263,6 +276,7 @@ void setup() {
     commands = xQueueCreate(16, sizeof(Command));
     xTaskCreatePinnedToCore(sensorTask, "sensors", 6144, nullptr, 3, nullptr, 0);
     bluetoothBegin();
+    for (int p : PIN_PIR) pinMode(p, INPUT_PULLDOWN);
     listenBegin();
     esp_task_wdt_init(1, true);                                         // a stuck control loop restarts the board
     esp_task_wdt_add(nullptr);
@@ -303,20 +317,33 @@ void loop() {
     feetWrite(out.footDeg, out.feetOn);
     upperWrite(out.upper);
 
-    // What the board heard. It works without the phone: lights at once, and the message waits until a phone is connected.
+    // What the board notices. It works without the phone: lights at once, and the message waits until a phone is connected.
     static HeardEvent heard;
     static uint32_t heardAt = 0;
-    const Heard h = listenPoll();
-    if (h != Heard::Nothing) {
-        heard.kind = h; heard.number = heard.number == 255 ? 1 : heard.number + 1; heardAt = now;
-        if (h == Heard::Alarm) robot.light = LightMode::Alarm;          // red blinking, until the phone sends another light command
-        Serial.printf("heard: %u\n", unsigned(h));
+    static Air air;
+    static Around around;
+    static uint16_t quiet = 0;
+    quiet = out.left == 0.f && out.right == 0.f && !(robot.state.flags & UpperMoving) ? std::min<uint16_t>(quiet + 1, 1000) : 0;      // its own motors make noise and warmth
+    const bool warm[3] = {digitalRead(PIN_PIR[0]) == HIGH, digitalRead(PIN_PIR[1]) == HIGH, digitalRead(PIN_PIR[2]) == HIGH};
+    const int16_t moved = around.step(warm, quiet > 50, in.dt);
+    if (tick % 50 == 0) { portENTER_CRITICAL(&lock); heard.dust = shared.dust; portEXIT_CRITICAL(&lock); }
+    const bool smoke = tick % 50 == 0 && heard.dust != NO_AIR && air.feed(heard.dust);
+    Listened h = listenPoll();
+    if (h.kind == Heard::Sound && quiet < 50) h.kind = Heard::Nothing;
+    if (smoke) h = {Heard::Smoke, NO_BEARING};
+    else if (h.kind == Heard::Nothing && moved != NO_BEARING) h = {Heard::Motion, moved};
+    const auto serious = [](Heard k) { return k == Heard::Alarm || k == Heard::Crying || k == Heard::Smoke; };
+    const bool news = h.kind != Heard::Nothing && (linked || serious(h.kind) || !serious(heard.kind));      // while nobody listens, a clap does not hide an alarm
+    if (news) {
+        heard.kind = h.kind; heard.bearing = h.bearing; heard.number = heard.number == 255 ? 1 : heard.number + 1; heardAt = now;
+        if (h.kind == Heard::Alarm || h.kind == Heard::Smoke) robot.light = LightMode::Alarm;      // red blinking, until the phone sends another light command
+        Serial.printf("noticed: %u, bearing %d\n", unsigned(h.kind), int(h.bearing));
     }
-    if (tick % 50 == 0 || h != Heard::Nothing) {
+    if (tick % 50 == 0 || news) {
         heard.ears = listenReady(); heard.secondsAgo = uint16_t(std::min<uint32_t>(0xFFFF, (now - heardAt) / 1000));
         uint8_t buf[HEARD_SIZE]; encode(heard, buf);
         heardChar->setValue(buf, HEARD_SIZE);
-        if (linked && h != Heard::Nothing) heardChar->notify();
+        if (linked && (news || tick % 500 == 0)) heardChar->notify();
     }
 
     if (tick % 5 == 0) {

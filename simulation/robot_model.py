@@ -62,7 +62,7 @@ def build(phone=(147.7, 68.7, 8.5), scene="", friction_floor="1.0 .005 .0001"):
     fy = H.YP - th - .4
     head += "".join(f'<geom class="v" type="ellipsoid" size=".011 .0006 .0155" pos="{p((s * 30, fy, 5))}" rgba=".55 .95 1 1" mass="1e-5"/>' for s in (1, -1))
     head += "".join(f'<geom class="v" type="capsule" size=".0014" fromto="{p((13 * np.cos(a), fy, -13 + 9 * np.sin(a)))} {p((13 * np.cos(a2), fy, -13 + 9 * np.sin(a2)))}" rgba=".55 .95 1 1" mass="1e-5"/>' for a, a2 in zip(np.linspace(3.7, 5.72, 9)[:-1], np.linspace(3.7, 5.72, 9)[1:]))
-    head += f'<camera name="phone" pos="{p((-L / 2 + 5, fy - 2, 8))}" xyaxes="1 0 0 0 0 1" fovy="54"/>'
+    head += f'<camera name="phone" pos="{p((-L / 2 + 5, fy - 2, 8))}" xyaxes="-1 0 0 0 0 1" fovy="54"/>'
     arms = ""; mir = M.mir; flip = lambda m: m.mirror((0, 1, 0)); A0 = M.A0; soft = A0["arm_pad_TPU"].translate((0, -2.5, 0))
     for s, n in ((1, "l"), (-1, "r")):
         sgn = lambda m: m if s > 0 else mir(m)

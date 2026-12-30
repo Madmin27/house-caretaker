@@ -71,6 +71,8 @@ int main() {
     { Sim s; s.in.cliffLeft.mm = RANGE_CLEAR; for (int i = 0; i < 100; i++) { s.r.command(Sim::cmd(Op::Drive, 200)); s.step(false); } CHECK(s.travelled < .001f); }   // no echo is a drop
     { Sim s; s.drive(10, -250); std::printf("reverse: %.0f mm\n", -s.x * 1000); CHECK(-s.x > .25f && -s.x < .32f); CHECK(s.flag(ReverseLimit)); CHECK(std::fabs(s.vl) < .005f);
       s.drive(2, 200); s.drive(.6f, 0); float x = s.x; s.drive(1, -100); CHECK(s.x < x - .03f); }        // budget returns after driving forwards
+    { Sim s; s.run(1); s.stuck = true; for (int i = 0; i < 2; i++) { s.r.command(Sim::cmd(Op::Move, 200)); s.run(3); CHECK(s.r.state.move == MoveState::Aborted && s.r.state.fault == Fault::None && s.out.left == 0); }
+      s.r.command(Sim::cmd(Op::Move, 200)); s.run(3); CHECK(s.r.state.fault == Fault::Stall); }                                             // held back: two moves are given up, the third is a fault
     { Sim s; s.stuck = true; s.drive(3, 200); CHECK(s.r.state.fault == Fault::Stall); CHECK(s.out.left == 0); s.stuck = false; s.drive(1, 200); CHECK(s.x < .02f);
       s.r.command(Sim::cmd(Op::ClearFault)); s.drive(2, 200); CHECK(s.x > .1f); }
     { Sim s; s.swap = -1; s.drive(4, 200); CHECK(s.r.state.fault == Fault::Encoder); CHECK(s.out.left == 0); std::printf("swapped encoder: stopped after %.0f mm\n", s.travelled * 1000); CHECK(s.travelled < .35f); }
@@ -165,6 +167,6 @@ int main() {
     { Sim s; s.run(1); s.r.command(Sim::cmd(Op::Dock, 1)); s.run(12); CHECK(s.r.state.move == MoveState::Aborted && s.out.footDeg == 90.f); }  // no dock there: folded again
     // ---------------------------------------------------------------- gyro: sees the turn a slipping wheel hides, and forgets its own zero error
     { Sim s; s.in.imu = true; s.in.yawRate = .04f; s.run(3); s.r.command(Sim::cmd(Op::Move, 0, 900)); s.run(6, [&] { s.in.yawRate = .04f + (s.vr - s.vl) / s.r.cfg.track * .8f; }); CHECK(std::fabs(s.a * .8f - 1.571f) < .05f); }
-    { HeardEvent h; h.kind = Heard::Crying; h.number = 3; h.ears = true; h.secondsAgo = 300; uint8_t o[HEARD_SIZE]; encode(h, o); CHECK(o[0] == 2 && o[1] == 3 && o[2] == 1 && o[3] == 44 && o[4] == 1); }
+    { HeardEvent h; h.kind = Heard::Crying; h.number = 3; h.ears = true; h.secondsAgo = 300; uint8_t o[HEARD_SIZE]; encode(h, o); CHECK(o[0] == 2 && o[1] == 3 && o[2] == 1 && o[3] == 44 && o[4] == 1 && o[5] == 0xFF && o[6] == 0x7F); }
     std::printf("%d checks, %d failed\n", checks, failed); return failed != 0;
 }

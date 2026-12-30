@@ -4,7 +4,7 @@ import java.util.UUID
 
 /** Messages between the phone and the board. The same definitions are in firmware/lib/core/protocol.h and docs/protocol.md. */
 object Protocol {
-    const val VERSION = 3
+    const val VERSION = 4
     val SERVICE: UUID = UUID.fromString("7a1e0001-5c3b-4e0a-9d42-6f1c8b2d9e10")
     val COMMAND: UUID = UUID.fromString("7a1e0002-5c3b-4e0a-9d42-6f1c8b2d9e10")
     val STATE: UUID = UUID.fromString("7a1e0003-5c3b-4e0a-9d42-6f1c8b2d9e10")
@@ -112,15 +112,19 @@ data class RobotState(
     }
 }
 
-enum class BoardSound { NOTHING, ALARM, CRYING, MICROPHONE_SILENT }
+enum class BoardSound { NOTHING, ALARM, CRYING, MICROPHONE_SILENT, SOUND, MOTION, SMOKE }
 
-/** What the board heard with its own microphone. [number] changes with every new sound. */
-data class BoardHeard(val sound: BoardSound, val number: Int, val listening: Boolean, val secondsAgo: Int) {
+/**
+ * What the board noticed with its own microphones and sensors. [number] changes with every new event.
+ * [bearing] in degrees to the robot's left. [dust] is PM2.5 in micrograms per cubic metre.
+ */
+data class BoardHeard(val sound: BoardSound, val number: Int, val listening: Boolean, val secondsAgo: Int, val bearing: Int? = null, val dust: Int? = null) {
     companion object {
         fun decode(d: ByteArray): BoardHeard? {
-            if (d.size != 5) return null
+            if (d.size != 9) return null
             fun u8(i: Int) = d[i].toInt() and 0xFF
-            return BoardHeard(BoardSound.entries.getOrNull(u8(0)) ?: return null, u8(1), u8(2) == 1, u8(3) or (u8(4) shl 8))
+            fun u16(i: Int) = u8(i) or (u8(i + 1) shl 8)
+            return BoardHeard(BoardSound.entries.getOrNull(u8(0)) ?: return null, u8(1), u8(2) == 1, u16(3), u16(5).toShort().toInt().takeIf { it != 0x7FFF }, u16(7).takeIf { it != 0xFFFF })
         }
     }
 }

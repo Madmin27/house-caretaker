@@ -44,6 +44,10 @@ fun DriveScreen(c: Caretaker, close: () -> Unit) {
             }
             Text(text(R.string.head) + "  ${head.toInt()}°", color = Color.LightGray)
             Slider(head, { head = it }, valueRange = -10f..30f, onValueChangeFinished = { c.link.send(Command.Head(head.toInt())) })
+            robot?.let { s ->
+                Text(text(if (s.upperReady) R.string.arms_on else R.string.arms_off), color = Color.Gray, fontSize = 13.sp)
+                OutlinedButton({ c.link.send(Command.UpperBody(if (s.upperReady) Upper.PARK else Upper.ON)) }, enabled = !s.upperMoving) { Text(text(if (s.upperReady) R.string.arms_park else R.string.arms_start)) }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Button({ c.link.send(Command.Stop) }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD32F2F), contentColor = Color.White)) { Text(text(R.string.stop), fontSize = 20.sp) }
                 OutlinedButton(close) { Text(text(R.string.close)) }

@@ -5,7 +5,9 @@
 #include <memory>
 #include <random>
 #include <set>
+#include <vector>
 #include "ears.h"
+#include "notice.h"
 using namespace hc;
 static int failed = 0, checks = 0;
 #define CHECK(x) do { ++checks; if (!(x)) { ++failed; std::printf("FAIL line %d: %s\n", __LINE__, #x); } } while (0)
@@ -33,5 +35,22 @@ int main() {
     CHECK(listen(25, .002f, hum, [](int p) { return p > 2 && p < 8 ? Scores().set(Ears::SMOKE_ALARM, .4f) : Scores(); }) == S{Heard::Alarm});
     CHECK(listen(20, 1e-5f, [](float) { return 0.f; }, [](int) { return Scores().set(Ears::BABY_CRY, .9f); }).empty());      // silence: the model is not asked
     CHECK(listen(70, 0.f, [](float) { return 0.f; }, none) == S{Heard::MicrophoneSilent});
+    // ---------------------------------------------------------------- direction of a sound: a clap in a room with echoes
+    { std::mt19937 g(3); std::normal_distribution<float> n(0, 1); int close = 0, all = 0; float worst = 0;
+      for (int deg = -80; deg <= 80; deg += 20) for (int k = 0; k < 5; k++) {
+          const float lag = SoundBearing::REACH * std::sin(deg / 57.29578f); const int N = 40000, at = 24000; std::vector<float> s(N + 64), l(N), r(N);
+          for (int i = 0; i < 1600; i++) s[at + i] = .3f * n(g) * std::exp(-i / 250.f);
+          auto take = [&](float d, float a, std::vector<float>& o) { for (int i = 40; i < N; i++) { const float p = i - 20 - d; const int q = int(std::floor(p)); if (q >= 0 && q + 1 < N) o[i] += a * (s[q] + (p - q) * (s[q + 1] - s[q])); } };
+          take(-lag / 2, 1, l); take(lag / 2, 1, r);                                                       // from the left: earlier on the left
+          for (int e = 0; e < 25; e++) { const float d = 60 + std::abs(n(g)) * 900, a = .5f * std::exp(-d / 900.f), x = SoundBearing::REACH * std::sin(float(e) * 2.1f); take(d - x / 2, a, l); take(d + x / 2, a, r); }
+          SoundBearing b; bool got = false; for (int i = 0; i < N; i++) if (b.feed(l[i] + .0005f * n(g), r[i] + .0005f * n(g))) got = true;
+          all++; const float err = got ? std::fabs(float(b.bearing() - deg)) : 180; close += err < 15; worst = std::max(worst, err); }
+      std::printf("direction of a clap: %d of %d within 15 degrees, worst %.0f\n", close, all, worst); CHECK(close >= all * 9 / 10); }
+    { SoundBearing b; std::mt19937 g(4); std::normal_distribution<float> n(0, 1); bool got = false; for (int i = 0; i < 160000; i++) got |= b.feed(.01f * n(g), .01f * n(g)); CHECK(!got); }      // steady noise: nothing to report
+    { Air a; int told = 0; for (int i = 0; i < 4000; i++) told += a.feed(uint16_t(12 + i % 5)); CHECK(told == 0); for (int i = 0; i < 120; i++) told += a.feed(90); CHECK(told == 0);       // frying
+      for (int i = 0; i < 300; i++) told += a.feed(uint16_t(std::min(600, 90 + i * 10)));
+      CHECK(told == 1); }                                                                               // burning: told once
+    { Around a; const bool none3[3] = {false, false, false}, left[3] = {true, false, false}; int told = 0; auto go = [&](const bool (&w)[3], bool still, int ticks) { for (int i = 0; i < ticks; i++) told += a.step(w, still, .02f) == 90; };
+      go(none3, false, 100); go(left, false, 50); go(none3, true, 100); CHECK(told == 0); go(none3, true, 200); go(left, true, 50); CHECK(told == 1); go(none3, true, 50); go(left, true, 50); CHECK(told == 1); }
     std::printf("%d checks, %d failed\n", checks, failed); return failed != 0;
 }

@@ -5,7 +5,7 @@
 
 namespace hc {
 
-constexpr uint8_t PROTOCOL_VERSION = 3;
+constexpr uint8_t PROTOCOL_VERSION = 4;
 constexpr char SERVICE_UUID[] = "7a1e0001-5c3b-4e0a-9d42-6f1c8b2d9e10";
 constexpr char COMMAND_UUID[] = "7a1e0002-5c3b-4e0a-9d42-6f1c8b2d9e10";
 constexpr char STATE_UUID[]   = "7a1e0003-5c3b-4e0a-9d42-6f1c8b2d9e10";
@@ -85,12 +85,19 @@ inline void encode(const State& s, uint8_t* o) {
     o[18] = static_cast<uint8_t>(s.move); o[19] = static_cast<uint8_t>(s.fault);
 }
 
-// What the board heard with its own microphone. The number changes with every new sound.
-enum class Heard : uint8_t { Nothing = 0, Alarm = 1, Crying = 2, MicrophoneSilent = 3 };
-struct HeardEvent { Heard kind{Heard::Nothing}; uint8_t number{0}; bool ears{false}; uint16_t secondsAgo{0}; };
-constexpr size_t HEARD_SIZE = 5;
+// What the board noticed by itself. The number changes with every new event.
+enum class Heard : uint8_t { Nothing = 0, Alarm = 1, Crying = 2, MicrophoneSilent = 3, Sound = 4, Motion = 5, Smoke = 6 };
+constexpr int16_t NO_BEARING = 0x7FFF;
+constexpr uint16_t NO_AIR = 0xFFFF;
+struct HeardEvent {
+    Heard kind{Heard::Nothing}; uint8_t number{0}; bool ears{false}; uint16_t secondsAgo{0};
+    int16_t bearing{NO_BEARING};                  // degrees to the robot's left. A sound may just as well come from behind: 30 can be 150
+    uint16_t dust{NO_AIR};                        // PM2.5 now, micrograms per cubic metre
+};
+constexpr size_t HEARD_SIZE = 9;
 inline void encode(const HeardEvent& h, uint8_t* o) {
     o[0] = static_cast<uint8_t>(h.kind); o[1] = h.number; o[2] = h.ears; o[3] = h.secondsAgo & 0xFF; o[4] = h.secondsAgo >> 8;
+    o[5] = h.bearing & 0xFF; o[6] = uint16_t(h.bearing) >> 8; o[7] = h.dust & 0xFF; o[8] = h.dust >> 8;
 }
 
 }  // namespace hc

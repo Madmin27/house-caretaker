@@ -58,9 +58,9 @@ class Robot(Sim):
     def dock_out(s): s.send(12, "B", 0); s.run(.04); s.until(lambda q: q.st[1] != 1, 14); return s.st[1] == 2
     def move(s, mm=0, deg=0.): s.send(5, "hh", mm, int(deg * 10)); s.run(.04); s.until(lambda q: q.st[1] != 1, 20); return s.st[1] == 2
     def joint(s, n): return float(np.degrees(s.d.qpos[s.J(n)]))
-def toy(name, pos, size=.018, mass=.03, rgba=".95 .42 .08 1", shape="box", friction="1.0 .01 .001", yaw=0.):
+def toy(name, pos, size=.018, mass=.03, rgba=".95 .42 .08 1", shape="box", friction="1.0 .01 .0006", yaw=0.):
     sz = {"box": f"{size} {size} {size}", "sphere": f"{size}", "cylinder": f"{size} {size}"}[shape]
-    return f'<body name="{name}" pos="{pos[0]} {pos[1]} {pos[2]}" euler="0 0 {yaw}"><freejoint/><geom type="{shape}" size="{sz}" mass="{mass}" rgba="{rgba}" friction="{friction}" condim="4" group="1"/></body>'
+    return f'<body name="{name}" pos="{pos[0]} {pos[1]} {pos[2]}" euler="0 0 {yaw}"><freejoint/><geom type="{shape}" size="{sz}" mass="{mass}" rgba="{rgba}" friction="{friction}" condim="6" group="1"/></body>'
 FLOOR = '<geom name="floor" type="plane" size="6 6 .1" material="floor" group="0" friction="1 .005 .0001"/>'
 
 def grip_point(waist, side=LEFT, fingers=0.):

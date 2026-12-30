@@ -1,6 +1,6 @@
 package io.github.madmin27.housecaretaker.watch
 
-enum class Alert { ALARM_SOUND, CRYING, ROBOT_LOST, BATTERY_LOW, MICROPHONE_SILENT, ROBOT_FAULT }
+enum class Alert { ALARM_SOUND, CRYING, ROBOT_LOST, BATTERY_LOW, MICROPHONE_SILENT, ROBOT_FAULT, SMOKE }
 
 /** Decides which events are worth a message, so that one crying spell does not send fifty of them. Times in milliseconds. */
 class AlertPolicy(private val lostAfterMs: Long = 120_000) {
@@ -11,7 +11,7 @@ class AlertPolicy(private val lostAfterMs: Long = 120_000) {
     private fun pause(a: Alert) = when (a) {
         Alert.ALARM_SOUND -> 60_000L
         Alert.CRYING -> 180_000L
-        Alert.ROBOT_FAULT -> 300_000L
+        Alert.ROBOT_FAULT, Alert.SMOKE -> 300_000L
         Alert.ROBOT_LOST, Alert.BATTERY_LOW, Alert.MICROPHONE_SILENT -> 3_600_000L
     }
 

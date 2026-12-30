@@ -1,0 +1,14 @@
+{
+ "comment": "Millimetres, from hardware/v0.4. Forward of and left of the waist axis; the wheels turn the robot around a point waistBehind in front of the waist.",
+ "waistBehind": 81,
+ "front": 56,
+ "tiltHeight": 194,
+ "cameraForward": 41,
+ "cameraSide": 69,
+ "cameraUp": 8,
+ "gripForward": 154,
+ "gripSide": 127,
+ "dropForward": 169,
+ "dropHeight": 155,
+ "reachPan": 25
+}

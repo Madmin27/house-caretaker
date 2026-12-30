@@ -80,4 +80,32 @@
     <string name="settings_delete_photos">Fotoğrafları sil (%1$d)</string>
     <string name="settings_forget">Robotu unut</string>
     <string name="alert_late">%1$d dk önce: %2$s</string>
+
+    <string name="tab_mind">Akıl</string>
+    <string name="mind_off">Akıl kapalı. Ayarlardan açın.</string>
+    <string name="mind_no_camera">Kamera açık değil</string>
+    <string name="mind_no_key">Claude anahtarı yok: ayarlardan girin. O zamana kadar yalnız telefonun kendi tanıması çalışır.</string>
+    <string name="mind_bad_key">Anahtar kabul edilmedi. Ayarlardan kontrol edin.</string>
+    <string name="mind_no_net">İnternet yok: görebiliyor ve tepki verebiliyorum ama düşünemiyorum</string>
+    <string name="mind_busy">Claude yoğun, sonra yeniden deneyeceğim</string>
+    <string name="mind_error">Claude isteği kabul etmedi</string>
+    <string name="mind_over">Bugünkü düşünme bütçesi doldu</string>
+    <string name="settings_mind">Claude görsün, düşünsün, karar versin</string>
+    <string name="settings_mind_note">Uygulama ekrandayken kamera açık kalır. Bir şey olduğunda ya da robotla konuştuğunuzda evinizden görüntüler ve sözleriniz Anthropic\'e (ABD) gönderilir. Evdekilere haber verin. Ücreti kendi hesabınızdan düşer.</string>
+    <string name="settings_key">Claude API anahtarı</string>
+    <string name="settings_key_saved">Claude API anahtarı (kayıtlı, bu telefonda şifreli)</string>
+    <string name="settings_key_save">Kaydet</string>
+    <string name="settings_key_delete">Sil</string>
+    <string name="settings_mind_drives">Claude sürebilsin ve kolları kullanabilsin</string>
+    <string name="settings_mind_drives_note">Kart merdivende ve engelde yine durdurur. İlk denemelerde yanında durun.</string>
+    <string name="settings_mind_budget">Günde en çok</string>
+    <string name="settings_curious">Bir şey olmazken kendi fikri</string>
+    <string name="settings_curious_never">hiç</string>
+    <string name="settings_minutes">%1$d dk</string>
+    <string name="settings_forget_memory">Hatırladıklarını sil</string>
+    <string name="arms_off">Kollar ve bel kapalı. İki kolu elle katlayın, beli düz çevirin, sonra başlatın.</string>
+    <string name="arms_on">Kollar ve bel açık</string>
+    <string name="arms_start">Kolları başlat</string>
+    <string name="arms_park">Kolları katla</string>
+    <string name="alert_smoke">Robotun yakınında yoğun duman var. Lütfen hemen kontrol edin.</string>
 </resources>

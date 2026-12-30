@@ -41,7 +41,8 @@ class ProtocolTest {
     }
 
     @Test fun whatTheBoardHeard() {
-        assertEquals(BoardHeard(BoardSound.CRYING, 3, true, 300), BoardHeard.decode(byteArrayOf(2, 3, 1, 44, 1)))
-        assertNull(BoardHeard.decode(ByteArray(4))); assertNull(BoardHeard.decode(byteArrayOf(9, 1, 1, 0, 0)))
+        assertEquals(BoardHeard(BoardSound.CRYING, 3, true, 300), BoardHeard.decode(byteArrayOf(2, 3, 1, 44, 1, -1, 127, -1, -1)))
+        assertEquals(BoardHeard(BoardSound.SOUND, 4, true, 0, -40, 12), BoardHeard.decode(byteArrayOf(4, 4, 1, 0, 0, -40, -1, 12, 0)))
+        assertNull(BoardHeard.decode(ByteArray(5))); assertNull(BoardHeard.decode(byteArrayOf(9, 1, 1, 0, 0, 0, 0, 0, 0)))
     }
 }

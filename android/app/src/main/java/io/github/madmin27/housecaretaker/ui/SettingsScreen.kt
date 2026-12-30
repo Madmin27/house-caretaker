@@ -9,6 +9,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.madmin27.housecaretaker.Caretaker
@@ -36,6 +37,21 @@ fun SettingsScreen(c: Caretaker, close: () -> Unit) {
             FilterChip(!o.turkish, { set { it.copy(language = "en") } }, { Text("English") })
         }
         Option(text(R.string.settings_online_speech), text(R.string.settings_online_speech_note), o.onlineSpeech) { v -> set { it.copy(onlineSpeech = v) } }
+
+        HorizontalDivider()
+        Option(text(R.string.settings_mind), text(R.string.settings_mind_note), o.mind) { v -> set { it.copy(mind = v) } }
+        if (o.mind) {
+            var key by remember { mutableStateOf("") }
+            var saved by remember { mutableStateOf(c.thinker.keys.present) }
+            OutlinedTextField(
+                key, { key = it.trim() }, Modifier.fillMaxWidth(), label = { Text(text(if (saved) R.string.settings_key_saved else R.string.settings_key)) }, singleLine = true, visualTransformation = PasswordVisualTransformation(),
+                trailingIcon = { TextButton({ c.thinker.keys.save(key); saved = c.thinker.keys.present; key = "" }) { Text(text(if (key.isEmpty() && saved) R.string.settings_key_delete else R.string.settings_key_save)) } },
+            )
+            Option(text(R.string.settings_mind_drives), text(R.string.settings_mind_drives_note), o.mindDrives) { v -> set { it.copy(mindDrives = v) } }
+            Choice(text(R.string.settings_mind_budget), listOf(50, 100, 300, 1000), o.mindCents, { "$%.2f".format(it / 100f) }) { v -> set { it.copy(mindCents = v) } }
+            Choice(text(R.string.settings_curious), listOf(0, 15, 30, 60), o.curious, { if (it == 0) c.text(R.string.settings_curious_never) else c.text(R.string.settings_minutes, it) }) { v -> set { it.copy(curious = v) } }
+            OutlinedButton({ c.thinker.memory.clear() }) { Text(text(R.string.settings_forget_memory)) }
+        }
 
         HorizontalDivider()
         Option(text(R.string.settings_push), text(R.string.settings_push_note), o.push) { v -> set { it.copy(push = v, topic = it.topic.ifEmpty { c.settings.newTopic() }) } }
@@ -71,5 +87,13 @@ private fun Option(title: String, note: String?, on: Boolean, change: (Boolean) 
             if (note != null) Text(note, color = Color.Gray, fontSize = 13.sp)
         }
         Switch(on, change)
+    }
+}
+
+@Composable
+private fun Choice(title: String, values: List<Int>, now: Int, name: (Int) -> String, change: (Int) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(title, color = Color.White, modifier = Modifier.weight(1f))
+        for (v in values) FilterChip(v == now, { change(v) }, { Text(name(v)) })
     }
 }

@@ -88,10 +88,11 @@ private:
         }
         tone(rms);
     }
-    // A loud, clean, steady tone between 2.4 and 4.5 kHz, beeping or continuous: 2.6 s of it within 10 s, over at least 6 s
+    // A loud, clean, steady tone between 2.6 and 4.5 kHz, beeping or continuous: 2.6 s of it within 10 s, over at least 6 s.
+    // Household smoke detectors beep at about 3 kHz, many ovens and egg boilers just below 2.5 kHz.
     void tone(float rms) {
-        int best = 77; float total = 1e-9f, peak = 0.f;
-        for (int i = 77; i <= 144; i++) if (power_[i] > power_[best]) best = i;
+        int best = 84; float total = 1e-9f, peak = 0.f;
+        for (int i = 84; i <= 144; i++) if (power_[i] > power_[best]) best = i;
         for (int i = 10; i <= 240; i++) total += power_[i];
         for (int i = best - 3; i <= best + 3; i++) peak += power_[i];
         const bool clean = peak / total > 0.55f && rms > 0.004f;

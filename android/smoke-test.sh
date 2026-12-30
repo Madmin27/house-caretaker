@@ -30,6 +30,7 @@ sleep 8; alive
 (tap "GOT IT") || true          # Android explains full screen once
 sleep 1; shot face
 tap "Drive test"; shot drive; alive; tap "Close"
+tap "Mind"; shot mind; alive; tap "Close"
 tap "Settings"; shot settings; alive
 tap "Türkçe"; shot turkish; alive
 adb shell input tap 1725 312; sleep 4; shot watch; alive            # keep watch: starts the listening service
@@ -37,5 +38,12 @@ adb shell dumpsys activity services $APP | grep -q WatchService || { echo "the w
 adb logcat -d -s WatchService:I | grep -q "sound model ready" || { adb logcat -d -s WatchService; echo "the sound model does not run"; exit 1; }
 tap "Kapat"
 adb shell input tap 900 500; sleep 6; shot talk; alive
+if adb logcat -d -s AndroidRuntime:E | grep -q FATAL; then adb logcat -d -s AndroidRuntime:E; exit 1; fi
+adb shell run-as $APP sed -i 's/<map>/<map><boolean name="mind" value="true" \/>/; /name="mind" value="false"/d' shared_prefs/settings.xml      # the switch lies further down than this screen is high
+adb shell am force-stop $APP; adb shell am start -W -n $APP/.ui.MainActivity; sleep 25; alive
+adb shell run-as $APP cat shared_prefs/settings.xml | grep mind || true
+adb logcat -d -s Eyes | tail -5
+adb logcat -d -s Eyes | grep -q "object model ready" || { echo "the camera or the object model does not run"; exit 1; }
+tap "Akıl"; shot mind_on; alive
 if adb logcat -d -s AndroidRuntime:E | grep -q FATAL; then adb logcat -d -s AndroidRuntime:E; exit 1; fi
 echo "no crash"

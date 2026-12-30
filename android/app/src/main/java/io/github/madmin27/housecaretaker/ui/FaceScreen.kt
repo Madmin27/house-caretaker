@@ -61,9 +61,12 @@ fun FaceScreen(c: Caretaker, open: (Screen) -> Unit) {
             color = Color.White.copy(alpha = .75f), fontSize = 18.sp, textAlign = TextAlign.Center,
         )
         Row(Modifier.align(Alignment.TopEnd).padding(8.dp)) {
+            TextButton({ open(Screen.MIND) }) { Text(text(R.string.tab_mind), color = Color.White.copy(alpha = .35f)) }
             TextButton({ open(Screen.DRIVE) }) { Text(text(R.string.tab_remote), color = Color.White.copy(alpha = .35f)) }
             TextButton({ open(Screen.SETTINGS) }) { Text(text(R.string.tab_settings), color = Color.White.copy(alpha = .35f)) }
         }
+        val o by c.settings.options.collectAsStateWithLifecycle()
+        if (o.mind) Canvas(Modifier.align(Alignment.BottomStart).padding(18.dp).size(12.dp)) { drawCircle(Color(0xFF66FF99)) }      // the camera is on
         robot?.takeIf { it.batteryLow || it.charging }?.let {
             Text("${it.batteryPercent} %", Modifier.align(Alignment.TopStart).padding(20.dp), color = if (it.charging) Color(0xFF7CFFB0) else Color(0xFFFFB454), fontSize = 16.sp)
         }

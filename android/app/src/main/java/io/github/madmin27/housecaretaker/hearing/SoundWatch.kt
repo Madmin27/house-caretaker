@@ -75,12 +75,12 @@ class SoundWatch(private val model: SoundModel, private val onSound: (Sound) -> 
         alarm(p, db)
     }
 
-    // ---- alarm: a loud, clean, steady tone between 2.4 and 4.5 kHz, beeping or continuous
+    // ---- alarm: a loud, clean, steady tone between 2.6 and 4.5 kHz, beeping or continuous
     private val beep = FloatArray(ALARM_WINDOW)     // frequency of the tone in each frame, 0 = none
     private var alarmQuietUntil = 0L
 
     private fun alarm(p: FloatArray, db: Float) {
-        var best = bin(2400f)
+        var best = bin(2625f)
         for (i in best..bin(4500f)) if (p[i] > p[best]) best = i
         var total = 1e-9f
         for (i in bin(300f)..bin(7500f)) total += p[i]

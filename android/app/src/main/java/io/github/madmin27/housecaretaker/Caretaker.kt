@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.res.Configuration
 import android.os.SystemClock
 import io.github.madmin27.housecaretaker.link.*
+import io.github.madmin27.housecaretaker.mind.Thinker
+import io.github.madmin27.housecaretaker.mind.Wake
 import io.github.madmin27.housecaretaker.voice.*
 import io.github.madmin27.housecaretaker.watch.*
 import java.text.SimpleDateFormat
@@ -38,17 +40,25 @@ class Caretaker(private val context: Context) {
     private var calm: Job? = null
     private var lastHeartbeat = SystemClock.elapsedRealtime()
 
+    val thinker = Thinker(context, scope, settings, link, speaker, photos, notifier, ::hearWords) { busy, t ->
+        if (_mood.value != Mood.ALERT && _mood.value != Mood.WORRIED) _mood.value = if (busy) Mood.THINKING else Mood.HAPPY
+        if (t != null) _caption.value = t else if (!busy) _caption.value = ""
+    }
+
     init {
         scope.launch { while (true) { delay(5000); check() } }
         scope.launch {                                                          // the board has ears of its own
             var last = 0
             link.heard.collect { h ->
+                if (h != null) thinker.air(h)
                 if (h == null || h.number == last) return@collect
                 last = h.number
                 if (h.secondsAgo > 600) return@collect
                 when (h.sound) {
                     BoardSound.ALARM -> alert(Alert.ALARM_SOUND)
                     BoardSound.CRYING -> if (settings.options.value.watch) alert(Alert.CRYING)
+                    BoardSound.SMOKE -> alert(Alert.SMOKE)
+                    BoardSound.SOUND, BoardSound.MOTION -> if (h.secondsAgo < 5) thinker.noticed(h)
                     BoardSound.MICROPHONE_SILENT, BoardSound.NOTHING -> Unit
                 }
             }
@@ -67,7 +77,19 @@ class Caretaker(private val context: Context) {
 
     // ---------------------------------------------------------------- talking
     /** Stops the wheels, the waist and the arms at once. */
-    fun stop() { link.drive(null); link.send(Command.Stop) }
+    fun stop() { thinker.stop(); link.drive(null); link.send(Command.Stop) }
+
+    private suspend fun hearSentence(): Heard {
+        microphoneNeeded = true
+        _mood.value = Mood.LISTENING
+        _caption.value = text(R.string.listening)
+        val o = settings.options.value
+        return try {
+            delay(200)                                                  // time for WatchService to let go of the microphone
+            withTimeoutOrNull(20_000) { voice.listen(o.locale, o.onlineSpeech) } ?: Heard.Nothing
+        } finally { microphoneNeeded = false }
+    }
+    private suspend fun hearWords(): String? = (hearSentence() as? Heard.Words)?.options?.first().also { _mood.value = Mood.THINKING }
 
     fun listen() {
         val s = link.state.value
@@ -75,21 +97,17 @@ class Caretaker(private val context: Context) {
         if (talk?.isActive == true) return
         talk = scope.launch {
             speaker.quiet()
-            microphoneNeeded = true
-            _mood.value = Mood.LISTENING
-            _caption.value = text(R.string.listening)
-            val o = settings.options.value
-            val heard = try {
-                delay(200)                                              // time for WatchService to let go of the microphone
-                withTimeoutOrNull(20_000) { voice.listen(o.locale, o.onlineSpeech) } ?: Heard.Nothing
-            } finally { microphoneNeeded = false }
+            val heard = hearSentence()
             _mood.value = Mood.THINKING
             when (heard) {
                 Heard.Nothing -> say(R.string.say_no_speech)
                 Heard.Unavailable -> say(R.string.say_speech_error)
                 is Heard.Words -> {
-                    val r = heard.options.firstNotNullOfOrNull { Commands.parse(it, o.turkish) }
-                    if (r == null) say(R.string.say_not_understood) else answer(r)
+                    val said = heard.options.first()
+                    val r = heard.options.firstNotNullOfOrNull { Commands.parse(it, settings.options.value.turkish) }
+                    if (r != null && (r == Request.Stop || !settings.options.value.mind || said.trim().split(' ').size <= 4)) answer(r)      // short commands work without the internet
+                    else if (thinker.hear(said)) return@launch
+                    else if (r != null) answer(r) else say(R.string.say_not_understood)
                 }
             }
             if (_mood.value == Mood.THINKING) _mood.value = Mood.HAPPY
@@ -161,20 +179,23 @@ class Caretaker(private val context: Context) {
 
     fun alert(a: Alert) { scope.launch { if (policy.shouldSend(a, SystemClock.elapsedRealtime())) tell(a) } }
 
+    private fun urgent(a: Alert) = a == Alert.ALARM_SOUND || a == Alert.CRYING || a == Alert.SMOKE
+
     private suspend fun tell(a: Alert) {
         val t = when (a) {
             Alert.ALARM_SOUND -> text(R.string.alert_alarm)
             Alert.CRYING -> text(R.string.alert_crying)
+            Alert.SMOKE -> text(R.string.alert_smoke)
             Alert.ROBOT_LOST -> text(R.string.alert_robot_lost)
             Alert.BATTERY_LOW -> text(R.string.alert_battery)
             Alert.MICROPHONE_SILENT -> text(R.string.alert_microphone)
             Alert.ROBOT_FAULT -> text(R.string.alert_fault, link.state.value?.let(::problem) ?: text(R.string.fault_unknown))
         }
-        _mood.value = if (a == Alert.ALARM_SOUND) Mood.ALERT else Mood.WORRIED
+        _mood.value = if (a == Alert.ALARM_SOUND || a == Alert.SMOKE) Mood.ALERT else Mood.WORRIED
         _caption.value = t
-        if (a == Alert.ALARM_SOUND || a == Alert.CRYING) stop()                               // no driving, no noise near a baby
+        if (urgent(a)) stop()                               // no driving, no noise near a baby
         when (a) {
-            Alert.ALARM_SOUND -> link.send(Command.Light(LightMode.ALARM))
+            Alert.ALARM_SOUND, Alert.SMOKE -> link.send(Command.Light(LightMode.ALARM))
             Alert.CRYING -> link.send(Command.Light(LightMode.BREATHE, 255, 120, 40))
             else -> Unit
         }
@@ -183,7 +204,7 @@ class Caretaker(private val context: Context) {
         notifier.here(10 + a.ordinal, t)
         val o = settings.options.value
         scope.launch {                                                                       // the words first, the picture after them
-            val urgent = a == Alert.ALARM_SOUND || a == Alert.CRYING
+            val urgent = urgent(a)
             val since = SystemClock.elapsedRealtime()
             var sent = notifier.away(o, t, urgent)
             while (!sent && settings.options.value.pushReady && SystemClock.elapsedRealtime() - since < 6 * 3600_000L) {   // no internet: keep trying
@@ -191,7 +212,13 @@ class Caretaker(private val context: Context) {
                 sent = notifier.away(settings.options.value, text(R.string.alert_late, (SystemClock.elapsedRealtime() - since) / 60_000, t), urgent)
             }
         }
-        if (o.pushPhoto && o.pushReady && (a == Alert.ALARM_SOUND || a == Alert.CRYING)) photos.take()?.let { notifier.away(o, t, false, it) }
+        if (o.pushPhoto && o.pushReady && (urgent(a))) photos.take()?.let { notifier.away(o, t, false, it) }
+        when (a) {                                                                           // the owner knows; now have a look
+            Alert.ALARM_SOUND -> thinker.wake(Wake.ALARM, "You heard a sound like a smoke alarm. It can also be an oven or a clock. The owner has been told. Look around for smoke or fire and report what you find.")
+            Alert.SMOKE -> thinker.wake(Wake.SMOKE, "Your dust sensor measures a lot of smoke or fumes. The owner has been told. Look for the cause from a safe distance and report what you find.")
+            Alert.CRYING -> thinker.wake(Wake.CRYING, "It sounds as if a baby is crying. The owner has been told. Look quietly whether you can see why. Do not drive towards the baby.")
+            else -> Unit
+        }
     }
 
     private suspend fun check() {

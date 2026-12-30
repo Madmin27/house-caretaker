@@ -26,6 +26,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import io.github.madmin27.housecaretaker.App
+import io.github.madmin27.housecaretaker.mind.Eyes
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -35,13 +36,15 @@ val LocalText = staticCompositionLocalOf<Context> { error("missing") }
 
 @Composable fun text(id: Int, vararg args: Any): String = LocalText.current.getString(id, *args)
 
-enum class Screen { FACE, DRIVE, SETTINGS }
+enum class Screen { FACE, MIND, DRIVE, SETTINGS }
 
 class MainActivity : ComponentActivity() {
     private val caretaker get() = (application as App).caretaker
     private val camera = Camera(this)
+    private val eyes by lazy { Eyes(this, caretaker.thinker.senses) { caretaker.thinker.still } }
+    private var watching: Job? = null
     private var dim: Job? = null
-    private val ask = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { caretaker.resumeWatch() }
+    private val ask = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { caretaker.resumeWatch(); if (caretaker.settings.options.value.mind) eyes.start() }
 
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)
@@ -63,6 +66,7 @@ class MainActivity : ComponentActivity() {
                     Box(Modifier.fillMaxSize().background(Color.Black)) {
                         when (screen) {
                             Screen.FACE -> FaceScreen(caretaker) { screen = it }
+                            Screen.MIND -> MindScreen(caretaker, eyes) { screen = Screen.FACE }
                             Screen.DRIVE -> DriveScreen(caretaker) { screen = Screen.FACE }
                             Screen.SETTINGS -> SettingsScreen(caretaker) { screen = Screen.FACE }
                         }
@@ -84,6 +88,9 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         caretaker.photos.camera = camera::take
+        caretaker.thinker.senses.start()
+        caretaker.thinker.eyes = eyes
+        watching = lifecycleScope.launch { caretaker.settings.options.collect { if (it.mind) eyes.start() else eyes.stop() } }      // the camera stays open only while the mind is on
         caretaker.resumeWatch()
         bright()
     }
@@ -91,6 +98,10 @@ class MainActivity : ComponentActivity() {
     override fun onPause() {
         caretaker.stop()
         caretaker.photos.camera = null
+        watching?.cancel()
+        caretaker.thinker.eyes = null
+        eyes.stop()
+        caretaker.thinker.senses.stop()
         super.onPause()
     }
 

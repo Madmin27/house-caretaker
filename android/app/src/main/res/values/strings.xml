@@ -80,4 +80,32 @@
     <string name="settings_delete_photos">Delete photos (%1$d)</string>
     <string name="settings_forget">Forget the robot</string>
     <string name="alert_late">%1$d min ago: %2$s</string>
+
+    <string name="tab_mind">Mind</string>
+    <string name="mind_off">The mind is off. Switch it on in the settings.</string>
+    <string name="mind_no_camera">The camera is not open</string>
+    <string name="mind_no_key">No Claude key yet: enter it in the settings. Until then only the phone\'s own recognition works.</string>
+    <string name="mind_bad_key">The key was refused. Check it in the settings.</string>
+    <string name="mind_no_net">No internet: I can see and react, but not think</string>
+    <string name="mind_busy">Claude is busy, I will try again later</string>
+    <string name="mind_error">Claude did not accept the request</string>
+    <string name="mind_over">Today\'s money for thinking is used up</string>
+    <string name="settings_mind">Let Claude see, think and decide</string>
+    <string name="settings_mind_note">The camera stays open while the app is in front. When something happens, or when you speak to the robot, pictures from your home and your words are sent to Anthropic (USA). Tell the people in your home. Costs money on your own account.</string>
+    <string name="settings_key">Claude API key</string>
+    <string name="settings_key_saved">Claude API key (saved, encrypted on this phone)</string>
+    <string name="settings_key_save">Save</string>
+    <string name="settings_key_delete">Delete</string>
+    <string name="settings_mind_drives">Claude may drive and use the arms</string>
+    <string name="settings_mind_drives_note">The board still stops at stairs and obstacles. Stay in the room the first times.</string>
+    <string name="settings_mind_budget">At most per day</string>
+    <string name="settings_curious">Own ideas, when nothing happens</string>
+    <string name="settings_curious_never">never</string>
+    <string name="settings_minutes">%1$d min</string>
+    <string name="settings_forget_memory">Delete what it remembers</string>
+    <string name="arms_off">Arms and waist are off. Fold both arms by hand and turn the waist straight, then start.</string>
+    <string name="arms_on">Arms and waist are on</string>
+    <string name="arms_start">Start arms</string>
+    <string name="arms_park">Park arms</string>
+    <string name="alert_smoke">A lot of smoke or fumes near the robot. Please check at once.</string>
 </resources>

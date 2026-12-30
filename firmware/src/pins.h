@@ -8,6 +8,8 @@ constexpr int PIN_ENC_LEFT_A = 15, PIN_ENC_LEFT_B = 16, PIN_ENC_RIGHT_A = 17, PI
 constexpr int PIN_LEDS = 21, PIN_BOOT = 0;
 constexpr int PIN_FOOT_LEFT = 39, PIN_FOOT_RIGHT = 40;                         // charging feet
 constexpr int PIN_MIC_SCK = 47, PIN_MIC_WS = 48, PIN_MIC_SD = 38;              // INMP441 microphone
+constexpr int PIN_PIR[3] = {3, 19, 20};                                        // AM312 movement sensors: left, right, behind
+constexpr bool MICROPHONES_SWAPPED = false;    // true when a clap from the left is reported on the right
 constexpr int PIN_SDA_UPPER = 41, PIN_SCL_UPPER = 42, PIN_SERVOS_OFF = 9;     // own bus through the waist; SERVOS_OFF is OE of the PCA9685, high = off
 
 // Check these with the wheels off the floor, see docs/assembly.md.

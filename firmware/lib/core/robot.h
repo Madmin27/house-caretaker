@@ -99,6 +99,7 @@ public:
         return u;
     }
     void reset() { integral_ = stall_ = wrong_ = 0; }
+    void forgive() { stall_ = 0; }
 private:
     float integral_{0.f}, stall_{0.f}, wrong_{0.f};
 };
@@ -236,9 +237,13 @@ public:
         Fault f = Fault::None;
         const float ul = left_.step(cfg, v_ - (w_ + hold) * cfg.track / 2.f, dl / dt, dt, f);
         const float ur = right_.step(cfg, v_ + (w_ + hold) * cfg.track / 2.f, dr / dt, dt, f);
-        if (f == Fault::Stall && docking_) {                         // pushed against the dock beside the contacts: not a fault, just a miss
+        if (f == Fault::Stall && turning_ && state.move == MoveState::Running && std::fabs(da) > 0.08f * dt) {
+            f = Fault::None; left_.forgive(); right_.forgive();       // one wheel leans against the edge of a rug, but the robot does turn
+        }
+        if (f == Fault::Stall && state.move == MoveState::Running && (docking_ || ++stuck_ < 3)) {      // a move that does not work is given up; a fault only after three in a row
             f = Fault::None; docking_ = false; state.move = MoveState::Aborted; v_ = w_ = 0.f; left_.reset(); right_.reset();
         }
+        if (state.move == MoveState::Done) stuck_ = 0;
         if (f != Fault::None && state.fault == Fault::None) state.fault = f;
         if (!off) {
             const float supply = std::max(volts_, 10.f);
@@ -304,7 +309,7 @@ private:
     }
     void runMove(float ds, float da, float dt, float& v, float& w) {
         remaining_ -= turning_ ? da : ds; moveTime_ += dt;
-        const float left = std::fabs(remaining_), tol = turning_ ? 0.02f : 0.004f;
+        const float left = std::fabs(remaining_), tol = turning_ ? 0.01f : 0.003f;
         if (left < tol) { state.move = docking_ ? MoveState::Aborted : MoveState::Done; return; }      // no charge after the whole way: missed it
         if (moveTime_ > moveLimit_) { state.move = MoveState::Aborted; return; }
         const float top = turning_ ? 1.2f : 0.18f, low = turning_ ? 0.25f : 0.03f, a = turning_ ? 2.f : 0.25f;
@@ -322,6 +327,7 @@ private:
     float foot_{0}, footGoal_{0}, footTime_{0};                   // after a reset the feet may be down
     bool docked_{false}, biasKnown_{false};
     float bias_{0}, stillTime_{0};
+    int stuck_{0};
 };
 
 }  // namespace hc

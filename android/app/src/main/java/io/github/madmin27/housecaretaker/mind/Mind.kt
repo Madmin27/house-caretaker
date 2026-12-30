@@ -1,0 +1,130 @@
+package io.github.madmin27.housecaretaker.mind
+
+import java.util.Base64
+import java.util.concurrent.ConcurrentLinkedQueue
+import org.json.JSONArray
+import org.json.JSONObject
+
+enum class Trouble { KEY, BUSY, NETWORK, OTHER }
+class BrainException(val trouble: Trouble, message: String) : Exception(message)
+
+/** Sends one request to the model and returns its answer. */
+fun interface Brain { suspend fun ask(request: JSONObject): JSONObject }
+
+/** What a tool did, and what the robot sees now. */
+class Outcome(val text: String, val picture: ByteArray? = null, val rest: Int? = null, val harder: Boolean = false)
+
+/** The hands and eyes of the mind. */
+interface Body {
+    suspend fun see(): Outcome
+    suspend fun use(tool: String, input: JSONObject): Outcome
+    suspend fun say(text: String)
+}
+
+/** Money spent today, in cents. */
+class Budget(private val today: () -> String, private val load: () -> Pair<String, Double>, private val save: (String, Double) -> Unit) {
+    fun spent(): Double = load().let { (d, c) -> if (d == today()) c else 0.0 }
+    fun add(model: String, usage: JSONObject) {
+        val (i, o) = PRICES[model] ?: PRICES.getValue(Mind.STRONG)
+        val c = usage.optInt("input_tokens") * i + usage.optInt("cache_creation_input_tokens") * i * 1.25 + usage.optInt("cache_read_input_tokens") * i * .1 + usage.optInt("output_tokens") * o
+        save(today(), spent() + c / 1e6 * 100)
+    }
+    private companion object { val PRICES = mapOf(Mind.EVERYDAY to (2.0 to 10.0), Mind.STRONG to (4.0 to 20.0)) }     // dollars per million tokens, December 2026
+}
+
+enum class End { RESTED, STOPPED, BUDGET, TROUBLE, LONG }
+
+/**
+ * See, think, act, and look at the result. Claude decides; the phone does the sums and the board keeps the robot safe.
+ * No Android classes here, so the loop is tested on a computer.
+ */
+class Mind(private val brain: Brain, private val body: Body, private val budget: Budget, private val prompt: String, private val tools: JSONArray, private val limitCents: () -> Int) {
+    private val words = ConcurrentLinkedQueue<String>()
+    @Volatile var busy = false; private set
+    @Volatile private var stop = false
+    var restMinutes: Int? = null; private set
+    var summary: String? = null; private set
+    var trouble: Trouble? = null; private set
+
+    /** Somebody spoke while the robot was busy. */
+    fun hear(text: String) { words += text }
+    fun stop() { stop = true }
+
+    suspend fun think(why: String, thought: (String) -> Unit): End {
+        busy = true; stop = false; restMinutes = null; summary = null; trouble = null
+        try { return loop(why, thought) } finally { busy = false }
+    }
+
+    private suspend fun loop(why: String, thought: (String) -> Unit): End {
+        val talk = JSONArray(); var strong = false; var strongLeft = 0; var spoke = false
+        body.see().let { talk.put(message("user", content(it, "$why\n\n"))) }
+        repeat(STEPS) {
+            if (stop) return End.STOPPED
+            if (budget.spent() >= limitCents()) return End.BUDGET
+            forgetOldPictures(talk)
+            val model = if (strong) STRONG else EVERYDAY
+            val a = try { brain.ask(request(model, talk)) } catch (e: BrainException) { trouble = e.trouble; return End.TROUBLE }
+            budget.add(model, a.optJSONObject("usage") ?: JSONObject())
+            if (strong && --strongLeft <= 0) strong = false
+            val c = a.getJSONArray("content"); talk.put(message("assistant", c))
+            var call: JSONObject? = null; val text = StringBuilder()
+            for (i in 0 until c.length()) c.getJSONObject(i).let { b -> when (b.optString("type")) { "text" -> text.append(b.getString("text")); "tool_use" -> if (call == null) call = b } }
+            val said = text.toString().trim()
+            if (said.isNotEmpty()) thought(said)
+            if (stop) return End.STOPPED
+            val t = call
+            if (t == null || a.optString("stop_reason") != "tool_use") {          // it answered in words instead of using say
+                if (said.isNotEmpty() && !spoke) body.say(said)
+                return End.RESTED
+            }
+            val name = t.getString("name"); val input = t.optJSONObject("input") ?: JSONObject()
+            if (name == "say" || name == "ask") spoke = true
+            val o = try { body.use(name, input) } catch (e: org.json.JSONException) { Outcome("that call was incomplete: ${e.message}") }
+            if (o.harder) { strong = true; strongLeft = STRONG_STEPS }
+            if (o.rest != null) { restMinutes = o.rest; summary = input.optString("summary").ifEmpty { null }; return End.RESTED }
+            val r = JSONObject().put("type", "tool_result").put("tool_use_id", t.getString("id")).put("content", content(o, ""))
+            val m = JSONArray().put(r)
+            while (true) { val w = words.poll() ?: break; m.put(JSONObject().put("type", "text").put("text", "Somebody says to you: \"$w\"")) }
+            talk.put(message("user", m))
+        }
+        return End.LONG
+    }
+
+    private fun message(role: String, content: JSONArray) = JSONObject().put("role", role).put("content", content)
+
+    private fun content(o: Outcome, before: String): JSONArray {
+        val a = JSONArray()
+        o.picture?.let { p ->
+            a.put(JSONObject().put("type", "image").put("source", JSONObject().put("type", "base64").put("media_type", "image/jpeg").put("data", Base64.getEncoder().encodeToString(p))))
+        }
+        return a.put(JSONObject().put("type", "text").put("text", before + o.text))
+    }
+
+    fun request(model: String, talk: JSONArray): JSONObject = JSONObject()
+        .put("model", model).put("max_tokens", 4000)
+        .put("system", JSONArray().put(JSONObject().put("type", "text").put("text", prompt).put("cache_control", JSONObject().put("type", "ephemeral"))))
+        .put("tools", tools).put("tool_choice", JSONObject().put("type", "auto").put("disable_parallel_tool_use", true))
+        .put("output_config", JSONObject().put("effort", if (model == STRONG) "medium" else "low"))
+        .put("messages", talk)
+
+    /** The newest pictures count; old ones only cost money. */
+    private fun forgetOldPictures(talk: JSONArray) {
+        var kept = 0
+        for (i in talk.length() - 1 downTo 0) {
+            val c = talk.getJSONObject(i).getJSONArray("content")
+            for (k in 0 until c.length()) {
+                val b = c.getJSONObject(k); val inner = if (b.optString("type") == "tool_result") b.getJSONArray("content") else c
+                for (n in 0 until inner.length()) if (inner.getJSONObject(n).optString("type") == "image" && ++kept > PICTURES) inner.put(n, JSONObject().put("type", "text").put("text", "(older picture removed)"))
+                if (inner === c) break
+            }
+        }
+    }
+
+    companion object {
+        const val EVERYDAY = "claude-sonnet-5-6"
+        const val STRONG = "claude-opus-5-6"
+        const val STEPS = 60
+        const val STRONG_STEPS = 8
+        const val PICTURES = 4
+    }
+}
