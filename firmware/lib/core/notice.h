@@ -127,4 +127,22 @@ private:
     float still_{0.f}, pause_[3]{}; bool before_[3]{};
 };
 
+// The front has no heat sensor: awake, the phone looks there. During a rest the laser at the front measures twice per second instead.
+class Doorway {
+public:
+    // Distance in mm. True when somebody steps in front of the robot, within about 1.2 m.
+    bool feed(uint16_t mm) {
+        const float d = std::min<float>(mm, 1300.f);                       // farther away it only sees noise
+        if (n_ < 4) { usual_ = n_ ? std::min(usual_, d) : d; n_++; return false; }
+        const bool closer = d < usual_ - 150.f;
+        near_ = closer ? near_ + 1 : 0;
+        if (near_ == 2) { usual_ = d; return true; }                       // told once; it may stay there
+        if (!closer) usual_ += (d - usual_) * (d > usual_ ? 0.05f : 0.1f);
+        return false;
+    }
+    void reset() { n_ = near_ = 0; }
+private:
+    float usual_{0.f}; int n_{0}, near_{0};
+};
+
 }  // namespace hc

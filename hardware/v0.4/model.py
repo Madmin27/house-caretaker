@@ -45,7 +45,9 @@ rear_wheel = cylx(CY, CZ, CR, -CW / 2, CW / 2) - cylx(CY, CZ, 6, -20, 20)
 fe = lambda x0, x1, a0, a1, w: bx(x0, x1, FY - w, FY + w, FZ + a0, FZ + a1)
 foot_servo = fe(FS - 22.7, FS, -5.9, 16.9, 6.1) + fe(FS - 21.2, FS - 18.72, -10.9, 21.9, 6.1) + cylx(FY, FZ, 5.8, FS - 28.3, FS - 22.7)
 bcomp = {"motors": motor + mir(motor), "couplers": coupler + mir(coupler), "rear wheel": rear_wheel, "foot servos": foot_servo + mir(foot_servo), "bearing": cylz(0, AX, BRG_R, ZBR, ZR) - cylz(0, AX, BRG_r, ZBR - 1, ZR + 1), "battery 104x27x66": bx(-52, 52, -19, 8, 22.5, 88.5),
-         "ESP32-S3 board": bx(-32, 32, -50, -21, 74, 88), "motor drivers": bx(-52, -26, -52, -26, 63, 72) + bx(26, 52, -52, -26, 63, 72), "5 V converter": bx(-22, 22, -73, -52, 60, 73), "charger module 48x19x12": bx(-24, 24, 68, 87, 60, 72), "phone charger 5 V 45x22x14": bx(-22, 22, 16, 38, 60, 74)}
+         "ESP32-S3 board": bx(-32, 32, -50, -21, 74, 88), "motor drivers": bx(-52, -26, -52, -26, 63, 72) + bx(26, 52, -52, -26, 63, 72), "5 V converter": bx(-22, 22, -73, -52, 60, 73), "charger module 48x19x12": bx(-24, 24, 68, 87, 60, 72), "phone charger 5 V 45x22x14": bx(-22, 22, 16, 38, 60, 74), "dust sensor 38x35x12": bx(25.5, 60.5, 40.5, 78.5, 60.5, 72.5)}
+_side = cylx(*MIC, 7., 65, 68.9) + cylx(*PIR, 5., 57, 73) + bx(57, 60, PIR[0] - 5, PIR[0] + 5, PIR[1] - 5, PIR[1] + 5)
+bcomp["microphones and heat sensors"] = _side + mir(_side) + m3.Manifold.cylinder(12, 5, 5, 48).rotate((-90, 0, 0)).translate((PIR_REAR[0], 82.9, PIR_REAR[1]))
 tilt_servo = bx(XS - 27.5, XS + 10.5, -10, 10, AZ - 30.5, AZ + 10.2) + bx(XS, XS + 2.5, -10, 10, AZ - 37.4, AZ + 17.2) + cylx(0, AZ, 3, XS + 10, XS + 14) + cylx(0, AZ, 10, XS + 14.6, XS + 16.9)
 waist_servo = bx(-10, 10, -30.2, 10.2, ZC, ZC + 37.7) + bx(-10, 10, -37.4, 17.2, EARS0 := ZC + 7.7, EARS0 + 2.5) + cylz(0, 0, 3, ZC - 4, ZC) + cylz(0, 0, 10, HORN_Z - 2.3, HORN_Z - .05)
 sbody = bx(SEAT - 30., SEAT + tu.TOP, SY - 30.2, SY + 10.2, SZ - 10, SZ + 10) + bx(SEAT - 2.5, SEAT, SY - 37.4, SY + 17.2, SZ - 10, SZ + 10) + cylx(SY, SZ, 3, SEAT + tu.TOP - .5, SEAT + 12.2)     # without its horn

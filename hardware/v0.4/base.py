@@ -131,6 +131,7 @@ def cover(p):
     seat = cut(seat, np.maximum(r - 29.5, slab(p.z, ZBR - 5, ZT + 1)))
     a = np.arctan2(p.y - AX, p.x); arms = mx(np.abs(r * np.sin((a * 3 / 2 / np.pi % 1 - .5) * 2 * np.pi / 3)) - 5., slab(p.z, ZBR - 8, ZBR - 4), r - 33.)
     drop = np.maximum(np.abs(r - 32.) - 2.4, slab(p.z, ZBR - 8, ZBR - 3))             # ring that carries the three arms
+    add += [np.maximum(np.abs(L(q.y - MIC[0], q.z - MIC[1]) - 7.95) - .75, slab(q.x, 66.6, 70))]                         # seat of the round microphone board, 14 mm
     add += [seat, arms, drop, np.maximum(r - 12.6, slab(p.z, ZBR - 8, HORN_Z))]
     d = cut(d, np.maximum(r - 29.5, slab(p.z, ZBR - 5, ZT + 1)))
     d = U(d, np.maximum(U(*add), o))
@@ -145,9 +146,13 @@ def cover(p):
     d = cut(d, Y(p, 0, 71, 11, -95, -70), Y(p, 0, 71, 12.7, -80.95, -70))                                              # chest light
     d = cut(d, np.maximum(rrect(p.x + 17, p.z - 72, 9.8, 6.6, .5), slab(p.y, 85, 100)), Y(p, 17, 72, 4.1, 85, 100))   # switch, charge socket
     d = cut(d, np.maximum(L(q.y + 77, q.z - 70) - 3.2, 55 - q.x))                                                         # cables of the stair sensors
+    m = L(q.y - MIC[0], q.z - MIC[1]); d = cut(d, np.maximum(m - .9 - np.clip(q.x - 70, 0, 2), 60 - q.x))                 # sound hole, wider outside
+    d = cut(d, X(q, *PIR, 5.1, 60, 80), Y(p, *PIR_REAR, 5.1, 85, 100))                                                    # lenses of the movement sensors AM312
+    for k in range(4): d = cut(d, mx(np.maximum(L(p.x - (30 + k * 6) - (p.z - 70) * .35, np.maximum(np.abs(p.z - 70) - 6, 0)) - 1.6, 85 - p.y)))      # air for the dust sensor
     for k in range(3): d = cut(d, np.maximum(L(q.y - (28 + k * 9) - (q.z - 74) * .35, np.maximum(np.abs(q.z - 74) - 6, 0)) - 1.6, 60 - q.x))   # gills
     return d
 
+MIC, PIR, PIR_REAR = (57.5, 69.), (70., 79.), (1.5, 80.)     # (y, z) in both side walls; (x, z) in the rear wall
 # ---------------------------------------------------------------- 5 clamp ring over the outer race, keeper under the inner race
 def waist_ring(p):
     d = np.maximum(ring_shape(p), slab(p.z, ZR, ZT)); d = cut(d, L(p.x, p.y - AX) - 30.2)

@@ -101,7 +101,14 @@ class MindTest {
     @Test fun hearsWordsWhileBusy() { val r = run(call("look"), call("rest")); r.during = { if (it == 1) r.mind.hear("come here") }; r.go(); assertTrue(r.asked[1].getJSONArray("messages").getJSONObject(2).toString().contains("come here")) }
     @Test fun plainWordsAreSpoken() { val r = run(JSONObject("""{"stop_reason":"end_turn","content":[{"type":"text","text":"Hello!"}]}""")); assertEquals(End.RESTED, r.go()); assertEquals(listOf("Hello!"), r.body.spoken) }
     @Test fun incompleteCallGoesBack() { val r = run(call("say"), call("rest")); assertEquals(End.RESTED, r.go()); assertTrue(r.asked[1].toString().contains("incomplete")) }
-    @Test fun oldPicturesAreDropped() { val r = run(*Array(8) { call("look") }, call("rest")); r.go(); assertEquals(Mind.PICTURES, Regex("\"type\":\"image\"").findAll(r.asked.last().toString()).count()) }
+    @Test fun oldPicturesAreDroppedTogether() {
+        val r = run(*Array(22) { call("look") }, call("rest")); r.go(); val n = r.asked.map { Regex("\"type\":\"image\"").findAll(it.toString()).count() }
+        assertEquals((1..20).toList() + listOf(Mind.KEEP, 5, 6), n)
+    }
+    @Test fun oneMarkForTheCache() {
+        val r = run(call("look"), call("look"), call("rest")); r.go()
+        for (a in r.asked) { val m = a.getJSONArray("messages"); assertEquals(1, Regex("cache_control").findAll(m.toString()).count()); assertTrue(m.getJSONObject(m.length() - 1).toString().contains("cache_control")) }
+    }
     @Test fun troubleEndsTheThought() { val m = Mind({ throw BrainException(Trouble.NETWORK, "x") }, FakeBody(), Budget({ "" }, { "" to 0.0 }, { _, _ -> }), "", JSONArray()) { 100 }; assertEquals(End.TROUBLE, runBlocking { m.think("") {} }); assertEquals(Trouble.NETWORK, m.trouble); assertFalse(m.busy) }
 
     /** Every tool the mind is offered is one the body knows. */

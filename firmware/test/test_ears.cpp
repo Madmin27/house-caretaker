@@ -58,5 +58,10 @@ int main() {
       CHECK(told == 1 && first - 18500 < 3600); std::printf("smoke told after %d s, although the sensor sleeps most of the time\n", (first - 18500) / 10); }
     { Whisper w; State s; int n = 0; for (int i = 0; i < 500; i++) n += w.due(s, false, .02f); CHECK(n > 95 && n < 105); n = 0; for (int i = 0; i < 30000; i++) n += w.due(s, true, .02f); CHECK(n == 10);
       s.flags |= Driving | SensorFault; CHECK(!w.due(s, true, .02f)); s.flags |= BatteryLow; CHECK(w.due(s, true, .02f)); s.fault = Fault::Tipped; CHECK(w.due(s, true, .02f)); }
+    { Doorway d; int told = 0; for (int i = 0; i < 400; i++) told += d.feed(uint16_t(i % 7 ? 900 + i % 30 : 8190)); CHECK(told == 0); for (int i = 0; i < 20; i++) told += d.feed(500); CHECK(told == 1);
+      for (int i = 0; i < 40; i++) told += d.feed(8190);
+      CHECK(told == 1); told += d.feed(600); told += d.feed(8190); CHECK(told == 1);
+      for (int i = 0; i < 5; i++) told += d.feed(700);
+      CHECK(told == 2); }      // one wild reading is nothing
     std::printf("%d checks, %d failed\n", checks, failed); return failed != 0;
 }

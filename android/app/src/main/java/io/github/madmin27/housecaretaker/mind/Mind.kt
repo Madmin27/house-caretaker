@@ -61,7 +61,7 @@ class Mind(private val brain: Brain, private val body: Body, private val budget:
         repeat(STEPS) {
             if (stop) return End.STOPPED
             if (budget.spent() >= limitCents()) return End.BUDGET
-            forgetOldPictures(talk)
+            forgetOldPictures(talk); remember(talk)
             val model = if (strong) STRONG else EVERYDAY
             val a = try { brain.ask(request(model, talk)) } catch (e: BrainException) { trouble = e.trouble; return End.TROUBLE }
             budget.add(model, a.optJSONObject("usage") ?: JSONObject())
@@ -121,17 +121,20 @@ class Mind(private val brain: Brain, private val body: Body, private val budget:
         .put("output_config", JSONObject().put("effort", if (model == STRONG) "medium" else "low"))
         .put("messages", talk)
 
-    /** The newest pictures count; old ones only cost money. */
+    /** What was sent before is read again at a tenth of the price, as long as it does not change. So the mark sits on the newest message. */
+    private fun remember(talk: JSONArray) {
+        for (i in 0 until talk.length()) talk.getJSONObject(i).let { m -> if (m.getString("role") == "user") m.getJSONArray("content").let { c -> for (k in 0 until c.length()) c.getJSONObject(k).remove("cache_control") } }
+        talk.getJSONObject(talk.length() - 1).getJSONArray("content").let { it.getJSONObject(it.length() - 1).put("cache_control", JSONObject().put("type", "ephemeral")) }
+    }
+
+    /** Dropping one picture makes everything after it expensive again. So many stay, and then most go at once. */
     private fun forgetOldPictures(talk: JSONArray) {
-        var kept = 0
-        for (i in talk.length() - 1 downTo 0) {
+        val all = mutableListOf<Pair<JSONArray, Int>>()
+        for (i in 0 until talk.length()) {
             val c = talk.getJSONObject(i).getJSONArray("content")
-            for (k in 0 until c.length()) {
-                val b = c.getJSONObject(k); val inner = if (b.optString("type") == "tool_result") b.getJSONArray("content") else c
-                for (n in 0 until inner.length()) if (inner.getJSONObject(n).optString("type") == "image" && ++kept > PICTURES) inner.put(n, JSONObject().put("type", "text").put("text", "(older picture removed)"))
-                if (inner === c) break
-            }
+            for (k in 0 until c.length()) { val b = c.getJSONObject(k); if (b.optString("type") == "image") all += c to k else if (b.optString("type") == "tool_result") b.getJSONArray("content").let { n -> for (x in 0 until n.length()) if (n.getJSONObject(x).optString("type") == "image") all += n to x } }
         }
+        if (all.size > PICTURES) for ((c, k) in all.dropLast(KEEP)) c.put(k, JSONObject().put("type", "text").put("text", "(older picture removed)"))
     }
 
     companion object {
@@ -139,6 +142,7 @@ class Mind(private val brain: Brain, private val body: Body, private val budget:
         const val STRONG = "claude-opus-5-6"
         const val STEPS = 60
         const val STRONG_STEPS = 8
-        const val PICTURES = 4
+        const val PICTURES = 20
+        const val KEEP = 4
     }
 }

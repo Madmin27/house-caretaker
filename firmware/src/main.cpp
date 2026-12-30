@@ -180,6 +180,12 @@ static void sensorTask(void*) {
             if (tof[i].timeoutOccurred() || tof[i].last_status != 0) continue;
             portENTER_CRITICAL(&lock); shared.mm[i] = mm; shared.at[i] = millis(); portEXIT_CRITICAL(&lock);
         }
+        static uint32_t peekAt = 0;
+        if (asleep && ok[0] && now - peekAt > 500) {                 // one short look per half second
+            peekAt = now;
+            const uint16_t mm = tof[0].readRangeSingleMillimeters();
+            if (!tof[0].timeoutOccurred()) { portENTER_CRITICAL(&lock); shared.mm[0] = mm; shared.at[0] = millis(); portEXIT_CRITICAL(&lock); }
+        }
         const bool imu = imuRead(tilt, yaw);
         portENTER_CRITICAL(&lock); shared.imu = imu; shared.tilt = tilt; shared.yaw = yaw; portEXIT_CRITICAL(&lock);
         if (dustOn && now - dustAt > 1000) {
@@ -337,7 +343,11 @@ void loop() {
     static uint16_t quiet = 0;
     quiet = out.left == 0.f && out.right == 0.f && !(robot.state.flags & UpperMoving) ? std::min<uint16_t>(quiet + 1, 1000) : 0;      // its own motors make noise and warmth
     const bool warm[3] = {digitalRead(PIN_PIR[0]) == HIGH, digitalRead(PIN_PIR[1]) == HIGH, digitalRead(PIN_PIR[2]) == HIGH};
-    const int16_t moved = around.step(warm, quiet > 50, in.dt);
+    int16_t moved = around.step(warm, quiet > 50, in.dt);
+    static Doorway doorway;
+    static uint32_t frontAt = 0;
+    if (!robot.resting) doorway.reset();
+    else if (s.at[0] != frontAt) { frontAt = s.at[0]; if (doorway.feed(s.mm[0])) moved = 0; }
     Listened h = listenPoll();
     dustOn = airClock.step(in.dt, air.rising(), h.kind == Heard::Alarm);
     digitalWrite(PIN_DUST_SLEEP, dustOn ? LOW : HIGH);
