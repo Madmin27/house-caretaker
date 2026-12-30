@@ -144,19 +144,20 @@ def serve(port, out, seed):
         def log_message(h, *a): pass
     print("ready", flush=True); HTTPServer(("127.0.0.1", port), H).serve_forever()
 
-def film(out, name, stills=()):
+def film(out, name, stills=(), part=0, parts=1):
     """The room from outside, what the robot's camera sees, and what the mind says before each step."""
     import subprocess, textwrap; from PIL import ImageDraw, ImageFont
     q = pickle.load(open(os.path.join(out, "run.pkl"), "rb")); g, _ = room(q["seed"]); r = Robot(scene=g); m, d = r.m, r.d; T = np.array([t for t, _ in q["track"]]); Q = [k for _, k in q["track"]]
     FPS, W, H = 25, 1280, 720; m.vis.global_.offwidth, m.vis.global_.offheight = W, H; big, eye = mujoco.Renderer(m, H, W), mujoco.Renderer(m, 288, 384); opt = mujoco.MjvOption(); opt.geomgroup[:] = [1, 1, 0, 0, 0, 0]; opt.sitegroup[:] = 0
     F = lambda z, b="": ImageFont.truetype(f"/usr/share/fonts/truetype/dejavu/DejaVuSans{b}.ttf", z); f1, f2, f3 = F(23), F(17, "-Bold"), F(15)
-    out_ = None if stills else subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-", "-c:v", "libx264", "-preset", "slow", "-crf", "23", "-pix_fmt", "yuv420p", "-movflags", "+faststart", name], stdin=subprocess.PIPE)
+    out_ = None if stills else subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-", "-threads", "1", "-c:v", "libx264", "-preset", "slow", "-crf", "23", "-pix_fmt", "yuv420p", "-movflags", "+faststart", name], stdin=subprocess.PIPE)
     look = None; n = 0; kept = []; last = ""
     def frame(t, thought, act):
         nonlocal look, n
         n += 1
         if stills and not any(abs(n / FPS - v) < .5 / FPS for v in stills): return
         d.qpos[:] = Q[min(int(np.searchsorted(T, t)), len(Q) - 1)]; mujoco.mj_forward(m, d); p = np.array([*r.pos()[:2], .1]); look = p if look is None or stills else look + (p - look) * .05
+        if parts > 1 and not part * total <= n * parts < (part + 1) * total: return
         c = mujoco.MjvCamera(); c.lookat, c.distance, c.azimuth, c.elevation = look * [.75, .75, 1] + [0, -.25, 0], 2.7, 62, -42; big.update_scene(d, c, opt); im = Image.fromarray(big.render()); eye.update_scene(d, "phone", opt); im.paste(Image.fromarray(eye.render()), (W - 404, 20))
         k = ImageDraw.Draw(im, "RGBA"); k.rectangle((W - 406, 18, W - 19, 309), outline=(125, 232, 255), width=2); k.text((W - 398, 284), "what the robot sees", font=f3, fill="white", stroke_width=2, stroke_fill=(0, 0, 0))
         k.rounded_rectangle((14, 12, 700, 62), 10, fill=(10, 16, 30, 150)); k.text((26, 17), "Simulation, no real robot yet. Claude Opus 5.6 chooses every step from the robot's own picture.\nThe route is not scripted. Earlier tries of this room led to repairs of the tools.", font=F(13), fill="white")
@@ -165,17 +166,25 @@ def film(out, name, stills=()):
         if act: k.text((48, H - 52), act, font=f2, fill=(125, 232, 255))
         if stills: kept.append(im)
         else: out_.stdin.write(im.tobytes())
+    plan = []
     for e in q["log"]:
         a = e["input"]; a = a if isinstance(a, dict) else {}; new = e["thought"]; last = new or last; name_ = e["name"]
         say = {"say": "says: ", "tell_owner": "message to the owner: "}.get(name_); act = name_.replace("_", " ") + "  " + ", ".join(f"{k} {v}" for k, v in a.items() if k not in ("text", "summary", "here"))
         if say: last = say + a.get("text", "")
         if name_ in ("remember", "rest"): last = new or (("remembers: " + a["text"]) if name_ == "remember" else a.get("summary", ""))
         span = e["end"] - e["t"]; read = len(last) / 26 + .6 if (new or say or name_ in ("remember", "rest")) else .3; k = max(1, int(FPS * max(read, span / 4)))
-        for i in range(k): frame(e["t"] + span * i / k, last, act)
+        plan += [(e["t"] + span * i / k, last, act) for i in range(k)]
+    total = len(plan) + 1
+    for f in plan: frame(*f)
     if stills: w = Image.new("RGB", (W, 360 * -(-len(kept) // 2))); [w.paste(i.resize((640, 360)), (j % 2 * 640, j // 2 * 360)) for j, i in enumerate(kept)]; w.save(name)
     else: out_.stdin.close(); out_.wait()
     print(f"{n / FPS:.0f} s")
 
 if __name__ == "__main__":
-    if sys.argv[1] == "film": film(sys.argv[2], sys.argv[3], [float(v) for v in sys.argv[4:]])
+    if sys.argv[1] == "film" and len(sys.argv) > 4: film(sys.argv[2], sys.argv[3], [float(v) for v in sys.argv[4:]])
+    elif sys.argv[1] == "film":                                  # one process per processor, then joined
+        import subprocess
+        n = os.cpu_count(); p = [f"{sys.argv[3]}.{i}.mp4" for i in range(n)]; k = [subprocess.Popen([sys.executable, __file__, "part", sys.argv[2], f, str(i), str(n)]) for i, f in enumerate(p)]; assert not any(j.wait() for j in k)
+        open(p[0] + ".txt", "w").write("".join(f"file '{os.path.abspath(f)}'\n" for f in p)); subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", p[0] + ".txt", "-c", "copy", "-movflags", "+faststart", sys.argv[3]], check=True); [os.remove(f) for f in p + [p[0] + ".txt"]]
+    elif sys.argv[1] == "part": film(sys.argv[2], sys.argv[3], (), int(sys.argv[4]), int(sys.argv[5]))
     if sys.argv[1] == "serve": serve(int(sys.argv[2]), sys.argv[3], int(sys.argv[4]) if len(sys.argv) > 4 else 0)
