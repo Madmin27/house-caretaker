@@ -24,6 +24,7 @@ class CommandsTest {
         assertEquals(Request.Light(false), en("turn the lights off"))
         assertEquals(Request.Photo, en("take a picture"))
         assertEquals(Request.Battery, en("how is your battery"))
+        assertEquals(Request.Away(true), en("I'm leaving")); assertEquals(Request.Away(false), en("I'm home")); assertNull(en("go home"))
         assertNull(en("the weather is nice"))
     }
 
@@ -46,6 +47,7 @@ class CommandsTest {
         assertEquals(Request.Light(false), tr("IŞIKLARI KAPAT"))
         assertEquals(Request.Photo, tr("fotoğraf çek"))
         assertEquals(Request.Time, tr("saat kaç"))
+        assertEquals(Request.Away(true), tr("Ben çıkıyorum")); assertEquals(Request.Away(false), tr("Biz geldik"))
         assertNull(tr("bugün hava güzel")); assertNull(tr("sağol"))
     }
 }

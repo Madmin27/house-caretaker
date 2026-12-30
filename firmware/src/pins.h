@@ -9,6 +9,7 @@ constexpr int PIN_LEDS = 21, PIN_BOOT = 0;
 constexpr int PIN_FOOT_LEFT = 39, PIN_FOOT_RIGHT = 40;                         // charging feet
 constexpr int PIN_MIC_SCK = 47, PIN_MIC_WS = 48, PIN_MIC_SD = 38;              // INMP441 microphone
 constexpr int PIN_PIR[3] = {3, 19, 20};                                        // AM312 movement sensors: left, right, behind
+constexpr int PIN_DUST_SLEEP = 46;                                            // gate of a 2N7000 that pulls SET of the PMSA003I to ground. No pull-up here: 46 must be low at a start
 constexpr bool MICROPHONES_SWAPPED = false;    // true when a clap from the left is reported on the right
 constexpr int PIN_SDA_UPPER = 41, PIN_SCL_UPPER = 42, PIN_SERVOS_OFF = 9;     // own bus through the waist; SERVOS_OFF is OE of the PCA9685, high = off
 

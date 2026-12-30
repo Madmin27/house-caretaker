@@ -11,6 +11,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.ParcelUuid
+import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
 import java.util.UUID
@@ -34,6 +35,16 @@ class RobotLink(private val context: Context, private val scope: CoroutineScope)
     /** The last sound the board recognised by itself, also when it happened before this phone was connected. */
     private val _heard = MutableStateFlow<BoardHeard?>(null)
     val heard: StateFlow<BoardHeard?> = _heard
+
+    /** The board keeps watch and sends little; the phone may sleep until a message arrives. */
+    @Volatile var resting = false
+        private set
+    /** Called for every message that arrives during a rest: the board is the clock of the sleeping phone. */
+    var pulse: () -> Unit = {}
+    private val nudge = context.getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "caretaker:link").apply { setReferenceCounted(false) }
+
+    fun rest() { if (send(Command.Rest) != null) resting = true }
+    fun wake() { if (resting) { resting = false; nudge.acquire(5000); events.trySend(Event.Wake) } }
 
     private sealed interface Event {
         data class Connection(val up: Boolean) : Event
@@ -61,6 +72,7 @@ class RobotLink(private val context: Context, private val scope: CoroutineScope)
         if (_status.value != LinkStatus.CONNECTED) return null
         if (c is Command.Stop || c is Command.Go || c is Command.Turn) drive = null
         val n = seq.incrementAndGet() and 0xFF
+        if (c != Command.Rest) resting = false
         if (c is Command.Stop) queue.clear()
         queue.add(c.encode(n))
         events.trySend(Event.Wake)
@@ -110,6 +122,7 @@ class RobotLink(private val context: Context, private val scope: CoroutineScope)
                 Log.i(TAG, "connection ended: ${e.message}")
             }
             drive = null
+            resting = false
             queue.clear()
             _state.value = null
             if (wrongVersion) { _status.value = LinkStatus.WRONG_VERSION; delay(10_000) }
@@ -172,18 +185,22 @@ class RobotLink(private val context: Context, private val scope: CoroutineScope)
 
             var nextDrive = 0L
             var nextSign = 0L
+            var slow = false
             while (true) {
                 val now = SystemClock.elapsedRealtime()
-                check(now - lastState < 3000) { "the robot went silent" }
+                val quiet = resting && queue.isEmpty()
+                if (quiet != slow) { slow = quiet; lastState = now; gatt.requestConnectionPriority(if (slow) BluetoothGatt.CONNECTION_PRIORITY_LOW_POWER else BluetoothGatt.CONNECTION_PRIORITY_BALANCED) }
+                check(now - lastState < if (slow) 150_000 else 3000) { "the robot went silent" }
                 val d = drive
                 val frame = queue.poll() ?: when {
                     d != null -> if (now >= nextDrive) { nextDrive = now + 100; d.encode(seq.incrementAndGet() and 0xFF) } else null
+                    slow -> null
                     now >= nextSign && uiAlive() -> Command.KeepAlive.encode(seq.get() and 0xFF)      // the number stays, so that nobody waits for it
                     else -> null
                 }
                 if (frame != null) nextSign = now + 250
                 if (frame != null) operation { write(gatt, command, frame) }
-                else when (val e = withTimeoutOrNull(if (d != null) 30 else 200) { events.receive() }) {
+                else when (val e = withTimeoutOrNull(if (d != null) 30 else if (slow) 30_000 else 200) { events.receive() }) {
                     is Event.Connection -> check(e.up) { "disconnected" }
                     else -> Unit
                 }
@@ -224,6 +241,7 @@ class RobotLink(private val context: Context, private val scope: CoroutineScope)
     }
 
     private fun received(from: UUID, v: ByteArray) {
+        if (resting) { nudge.acquire(3000); scope.launch { delay(100); pulse() } }
         if (from == Protocol.HEARD) { BoardHeard.decode(v)?.let { _heard.value = it }; return }
         val s = RobotState.decode(v)
         if (s == null) { wrongVersion = v.isNotEmpty() && v[0].toInt() != Protocol.VERSION && v[0].toInt() != 0; return }
@@ -233,6 +251,7 @@ class RobotLink(private val context: Context, private val scope: CoroutineScope)
 
     private inner class Callback(private val out: Channel<Event>) : BluetoothGattCallback() {
         override fun onConnectionStateChange(g: BluetoothGatt, status: Int, state: Int) {
+            if (resting) nudge.acquire(10_000)
             out.trySend(Event.Connection(status == BluetoothGatt.GATT_SUCCESS && state == BluetoothProfile.STATE_CONNECTED))
         }
         override fun onServicesDiscovered(g: BluetoothGatt, status: Int) { done(status) }

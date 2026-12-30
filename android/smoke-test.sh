@@ -5,6 +5,7 @@ APP=io.github.madmin27.housecaretaker
 mkdir -p screens
 adb install -r -g app/build/outputs/apk/debug/app-debug.apk
 adb logcat -c
+adb shell dumpsys deviceidle whitelist +$APP >/dev/null       # the question about the battery would cover the screen
 adb shell input keyevent KEYCODE_WAKEUP; adb shell wm dismiss-keyguard || true
 adb shell am start -W -n $APP/.ui.MainActivity
 
@@ -39,11 +40,20 @@ adb logcat -d -s WatchService:I | grep -q "sound model ready" || { adb logcat -d
 tap "Kapat"
 adb shell input tap 900 500; sleep 6; shot talk; alive
 if adb logcat -d -s AndroidRuntime:E | grep -q FATAL; then adb logcat -d -s AndroidRuntime:E; exit 1; fi
-adb shell run-as $APP sed -i 's/<map>/<map><boolean name="mind" value="true" \/>/; /name="mind" value="false"/d' shared_prefs/settings.xml      # the switch lies further down than this screen is high
-adb shell am force-stop $APP; adb shell am start -W -n $APP/.ui.MainActivity; sleep 25; alive
-adb shell run-as $APP cat shared_prefs/settings.xml | grep mind || true
+adb shell am force-stop $APP
+adb shell run-as $APP cat shared_prefs/settings.xml | sed 's/name="mind" value="false"/name="mind" value="true"/' > settings.xml      # the switch lies further down than this screen is high
+grep -q 'name="mind" value="true"' settings.xml || { cat settings.xml; echo "no settings"; exit 1; }
+adb push settings.xml /data/local/tmp/settings.xml; adb shell chmod 644 /data/local/tmp/settings.xml; adb shell run-as $APP cp /data/local/tmp/settings.xml shared_prefs/settings.xml
+adb shell am start -W -n $APP/.ui.MainActivity; sleep 25; alive
 adb logcat -d -s Eyes | tail -5
 adb logcat -d -s Eyes | grep -q "object model ready" || { echo "the camera or the object model does not run"; exit 1; }
-tap "Akıl"; shot mind_on; alive
+tap "Akıl"; shot mind_on; alive; tap "Kapat"
+# sleep and wake up as if the board had heard something
+adb shell am broadcast -n $APP/.Poke --es do sleep; sleep 2; adb shell input keyevent KEYCODE_SLEEP; sleep 5
+adb shell dumpsys power | grep -m1 mWakefulness= ; adb shell dumpsys power | grep -q "mWakefulness=Awake" && { echo "the screen is still on"; exit 1; }
+adb shell am broadcast -n $APP/.Poke --es do sound; sleep 25; shot woken; alive
+adb logcat -d -s Sleeper Thinker Eyes WatchService | tail -20
+adb shell dumpsys power | grep -q "mWakefulness=Awake" || { echo "the phone did not wake up"; exit 1; }
+adb logcat -d -s Thinker | grep -q "woken by SOUND" || { echo "it did not have a look"; exit 1; }
 if adb logcat -d -s AndroidRuntime:E | grep -q FATAL; then adb logcat -d -s AndroidRuntime:E; exit 1; fi
 echo "no crash"

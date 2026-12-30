@@ -14,6 +14,7 @@ sealed interface Request {
     data object Hello : Request
     data object Help : Request
     data class Watch(val on: Boolean) : Request
+    data class Away(val on: Boolean) : Request            // the last person leaves, or somebody is back
     data class Light(val on: Boolean) : Request
 }
 
@@ -33,6 +34,8 @@ object Commands {
         if (has("stop", "halt", "freeze") && !has("watching", "guarding")) return Request.Stop
         val back = has("back", "backward", "backwards", "reverse")
         return when {
+            has("leaving", "goodbye", "bye") -> Request.Away(true)
+            (has("home") && has("i'm", "i", "we", "we're", "am", "are")) && !has("go") -> Request.Away(false)
             has("photo", "picture", "snapshot") -> Request.Photo
             has("battery", "charge") -> Request.Battery
             has("time", "clock") -> Request.Time
@@ -56,6 +59,8 @@ object Commands {
         fun starts(vararg x: String) = w.any { k -> x.any(k::startsWith) }
         if (has("dur", "durun", "dursana", "stop", "durur")) return Request.Stop
         return when {
+            has("çıkıyorum", "çıkıyoruz", "gidiyorum", "gidiyoruz") || has("hoşça", "hoşçakal") -> Request.Away(true)
+            has("geldim", "geldik", "evdeyim", "evdeyiz") -> Request.Away(false)
             starts("fotoğraf", "resim", "resmi") || has("foto") -> Request.Photo
             has("pil", "pilin", "batarya", "bataryan", "şarj", "şarjın") -> Request.Battery
             has("saat") -> Request.Time

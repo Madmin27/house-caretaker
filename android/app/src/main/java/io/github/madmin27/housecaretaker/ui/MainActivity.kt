@@ -5,6 +5,10 @@ import android.content.Context
 import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
+import android.provider.Settings as SystemSettings
+import android.net.Uri
+import android.content.Intent
 import android.view.MotionEvent
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -29,6 +33,8 @@ import io.github.madmin27.housecaretaker.App
 import io.github.madmin27.housecaretaker.mind.Eyes
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 /** Texts in the language chosen for the robot, which may differ from the language of the phone. */
@@ -48,7 +54,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        if (Build.VERSION.SDK_INT >= 27) setShowWhenLocked(true)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         WindowInsetsControllerCompat(window, window.decorView).apply {
             hide(WindowInsetsCompat.Type.systemBars())
@@ -90,13 +96,19 @@ class MainActivity : ComponentActivity() {
         caretaker.photos.camera = camera::take
         caretaker.thinker.senses.start()
         caretaker.thinker.eyes = eyes
-        watching = lifecycleScope.launch { caretaker.settings.options.collect { if (it.mind) eyes.start() else eyes.stop() } }      // the camera stays open only while the mind is on
+        if (!caretaker.sleeper.awake.value) caretaker.sleeper.rouse(120)                     // somebody pressed the button of the phone
+        watching = lifecycleScope.launch {
+            launch { combine(caretaker.settings.options, caretaker.sleeper.awake) { o, a -> o.mind && a }.distinctUntilChanged().collect { if (it) eyes.start() else eyes.stop() } }      // the camera is open only while the mind is on and awake
+            launch { caretaker.sleeper.awake.collect { if (it) { window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); bright() } else { window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); dim?.cancel(); brightness(.01f) } } }
+            launch { caretaker.thinker.lamp.collect { if (it) { dim?.cancel(); brightness(1f) } else if (caretaker.sleeper.awake.value) bright() } }
+        }
+        stayReachable()
         caretaker.resumeWatch()
         bright()
     }
 
     override fun onPause() {
-        caretaker.stop()
+        if (caretaker.sleeper.awake.value) caretaker.stop()                                  // when the phone falls asleep the robot stands still already
         caretaker.photos.camera = null
         watching?.cancel()
         caretaker.thinker.eyes = null
@@ -105,7 +117,17 @@ class MainActivity : ComponentActivity() {
         super.onPause()
     }
 
-    override fun dispatchTouchEvent(e: MotionEvent): Boolean { bright(); return super.dispatchTouchEvent(e) }
+    /** Without this exception Android delays the messages of a sleeping phone. Asked once per start, only for the watch. */
+    private var asked = false
+    @android.annotation.SuppressLint("BatteryLife")
+    private fun stayReachable() {
+        val o = caretaker.settings.options.value
+        if (asked || !o.watch || getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)) return
+        asked = true
+        runCatching { startActivity(Intent(SystemSettings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))) }
+    }
+
+    override fun dispatchTouchEvent(e: MotionEvent): Boolean { caretaker.sleeper.rouse(120); bright(); return super.dispatchTouchEvent(e) }
 
     /** Full brightness for two minutes, then dim: the face is on all day. */
     private fun bright() {

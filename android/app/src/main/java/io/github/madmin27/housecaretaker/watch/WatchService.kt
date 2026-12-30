@@ -64,7 +64,7 @@ class WatchService : Service() {
         alive = false
         running = false
         worker?.join(1500)
-        wake?.release()
+        if (wake?.isHeld == true) wake?.release()
         super.onDestroy()
     }
 
@@ -85,12 +85,17 @@ class WatchService : Service() {
         var failures = 0
         while (alive) {
             if (caretaker.microphoneNeeded) { Thread.sleep(50); continue }       // speech recognition has the microphone
+            if (caretaker.sleeper.boardWatches) {                                 // two ears on the board do the work: phone microphone and processor may rest
+                if (wake?.isHeld == true) { Log.i("WatchService", "the board listens"); wake?.release() }
+                Thread.sleep(250); continue
+            }
+            if (wake?.isHeld == false) { Log.i("WatchService", "the phone listens"); wake?.acquire() }
             val size = maxOf(AudioRecord.getMinBufferSize(SoundWatch.RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT), 16000)
             val r = runCatching { AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, SoundWatch.RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, size) }.getOrNull()
             try {
                 if (r?.state != AudioRecord.STATE_INITIALIZED) error("no microphone")
                 r.startRecording()
-                while (alive && !caretaker.microphoneNeeded) {
+                while (alive && !caretaker.microphoneNeeded && !caretaker.sleeper.boardWatches) {
                     val n = r.read(block, 0, block.size)
                     if (n <= 0) error("read failed: $n")
                     watch.feed(block, n)

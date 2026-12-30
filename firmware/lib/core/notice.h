@@ -59,18 +59,54 @@ private:
 class Air {
 public:
     // PM2.5 in micrograms per cubic metre, once per second. True once when it has risen far above normal for 20 seconds.
-    bool feed(uint16_t pm) {
+    // While the sensor is switched off most of the time, [weight] says how many seconds one reading stands for.
+    bool feed(uint16_t pm, float weight = 1.f) {
         if (seconds_ < 60) { usual_ += (std::min<float>(pm, 100.f) - usual_) / float(++seconds_); high_ = 0; return false; }      // the sensor needs half a minute after its start
         const bool much = pm > 150 && pm > 4.f * usual_;
-        if (!much) usual_ += (pm - usual_) * (pm > usual_ ? 0.0003f : 0.003f);
+        if (!much) usual_ += (pm - usual_) * std::min(1.f, weight * (pm > usual_ ? 0.0003f : 0.003f));
         high_ = much ? high_ + 1 : std::max(0, high_ - 2);
         if (high_ == 20 && !told_) { told_ = true; return true; }
         if (high_ == 0) told_ = false;
         return false;
     }
     float usual() const { return usual_; }
+    bool rising() const { return high_ > 0; }
 private:
     float usual_{0.f}; int seconds_{0}, high_{0}; bool told_{false};
+};
+
+// The dust sensor blows air with a small fan: 0.5 W and 3 years of life. So it looks every five minutes, and stays on when something is in the air or an alarm was heard.
+class AirClock {
+public:
+    static constexpr float EVERY = 300.f, WARM = 30.f, LOOK = 15.f;          // seconds; the first half minute after a start does not count
+    // True while the sensor should run.
+    bool step(float dt, bool rising, bool alarm) {
+        if (alarm) keep_ = 600.f;
+        keep_ = rising ? std::max(keep_, 60.f) : std::max(0.f, keep_ - dt);
+        t_ += dt; if (t_ >= EVERY) t_ = 0.f;
+        const bool on = keep_ > 0.f || t_ < WARM + LOOK;
+        warm_ = on ? warm_ + dt : 0.f;
+        return on;
+    }
+    bool valid() const { return warm_ > WARM; }
+    float weight() const { return keep_ > 0.f ? 1.f : EVERY / LOOK; }
+private:
+    float t_{0.f}, keep_{0.f}, warm_{0.f};
+};
+
+// Every message wakes the phone. While it sleeps, only changes that matter are sent, and one sign of life per minute.
+class Whisper {
+public:
+    static constexpr float SIGN = 60.f;
+    bool due(const State& s, bool resting, float dt) {
+        const uint16_t f = s.flags & (BatteryLow | BatteryEmpty | BatteryUnknown | Charging);
+        const bool change = f != flags_ || s.fault != fault_;
+        flags_ = f; fault_ = s.fault; t_ += dt;
+        if (!resting ? t_ < 0.095f : (!change && t_ < SIGN)) return false;
+        t_ = 0.f; return true;
+    }
+private:
+    uint16_t flags_{0}; Fault fault_{Fault::None}; float t_{0.f};
 };
 
 // Three heat movement sensors: left, right, behind. The phone camera looks to the front. They only make sense while the robot stands still.

@@ -112,9 +112,10 @@ public:
     UpperBody upper;
     LightMode light{LightMode::Auto};
     uint8_t r{0}, g{0}, b{0};
+    bool resting{false};                    // the phone sleeps and the board keeps watch: motors and distance sensors off, few messages
 
     void command(const Command& k) {
-        state.seq = k.seq; quiet_ = 0.f;
+        state.seq = k.seq; quiet_ = 0.f; resting = k.op == Op::Rest;      // every other command ends the rest
         switch (k.op) {
             case Op::KeepAlive: break;
             case Op::Drive:
@@ -125,6 +126,7 @@ public:
             case Op::Light: light = k.light; r = k.r; g = k.g; b = k.bl; break;
             case Op::ClearFault: state.fault = Fault::None; left_.reset(); right_.reset(); break;
             case Op::Move: startMove(k.a / 1000.f, k.b / 10.f * float(M_PI) / 180.f); break;
+            case Op::Rest: stop(); if (upper.parked()) upper.off(); break;
             case Op::Dock: startDock(k.a == 1); break;
             case Op::Arm: upperCommand(upper.move(k.a, Pose(k.b))); break;
             case Op::Hand: upperCommand(upper.hand(k.a, k.b / 100.f)); break;
@@ -161,6 +163,7 @@ public:
 
         // --- what the phone wants
         driveAge_ += dt; quiet_ += dt;
+        if (!in.linked && quiet_ > 60.f) resting = true;             // nobody there: the board goes on listening alone
         const bool alive = in.linked && quiet_ < cfg.quietTime;    // connected, and the app is not hanging
         if (!alive && aliveBefore_) stop();                         // the phone went away; the arms stop and keep holding
         aliveBefore_ = alive;

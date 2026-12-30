@@ -108,4 +108,12 @@
     <string name="arms_start">Kolları başlat</string>
     <string name="arms_park">Kolları katla</string>
     <string name="alert_smoke">Robotun yakınında yoğun duman var. Lütfen hemen kontrol edin.</string>
+    <string name="settings_sleep">Kart nöbetteyken telefon uyusun</string>
+    <string name="settings_sleep_note">Bağlı robot ve yukarıdaki nöbet gerekir. Ses, hareket, toz, yüzünün önünde el ya da dokunuş uyandırır. Robot bağlı değilse telefon uyanık kalır ve kendisi dinler.</string>
+    <string name="tab_home">Evdeyiz</string>
+    <string name="tab_away">Ev boş</string>
+    <string name="say_away">Güle güle! Eve göz kulak olurum.</string>
+    <string name="say_home">Hoş geldiniz!</string>
+    <string name="alert_person">Ev boş olmalıydı ama bir kişi görüyorum.</string>
+    <string name="alert_noise">Yüksek bir ses duydum. Karanlık olduğu için ne olduğunu göremiyorum.</string>
 </resources>

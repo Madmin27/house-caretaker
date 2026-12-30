@@ -31,6 +31,7 @@ fun SettingsScreen(c: Caretaker, close: () -> Unit) {
             OutlinedButton(close) { Text(text(R.string.close)) }
         }
         Option(text(R.string.settings_watch), text(R.string.settings_watch_note), o.watch) { c.watch(it) }
+        Option(text(R.string.settings_sleep), text(R.string.settings_sleep_note), o.sleep) { v -> set { it.copy(sleep = v) } }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(text(R.string.settings_language), color = Color.White, modifier = Modifier.weight(1f))
             FilterChip(o.turkish, { set { it.copy(language = "tr") } }, { Text("Türkçe") })

@@ -49,8 +49,18 @@ class MindTest {
     @Test fun lampIsNotMovement() { val m = Motion(); m.feed(grey { x, _ -> 60f + x }); repeat(6) { assertNull(m.feed(grey { x, _ -> 110f + x })) } }
     @Test fun notEveryEventIsWorthMoney() {
         val a = Attention(); assertTrue(a.worth(Wake.MOTION, 1000)); assertFalse(a.worth(Wake.SOUND, 1010)); assertTrue(a.worth(Wake.ALARM, 1011)); assertFalse(a.worth(Wake.ALARM, 1020))
-        assertTrue(a.worth(Wake.SPEECH, 1021)); assertTrue(a.worth(Wake.SPEECH, 1022)); assertFalse(a.worth(Wake.MOTION, 1100)); assertTrue(a.worth(Wake.MOTION, 1300))
+        assertTrue(a.worth(Wake.SPEECH, 1021)); assertTrue(a.worth(Wake.SPEECH, 1022)); assertFalse(a.worth(Wake.MOTION, 1050)); assertTrue(a.worth(Wake.MOTION, 1070))
     }
+    @Test fun ordinaryLifeIsFree() {
+        val home = Sight(person = true)
+        for (w in listOf(Wake.MOTION, Wake.PERSON, Wake.CARRIED, Wake.SOUND)) assertEquals(Step.SLEEP, Triage.decide(w, home, false))
+        assertEquals(Step.LISTEN, Triage.decide(Wake.SOUND, home.copy(near = true), false)); assertEquals(Step.ASK, Triage.decide(Wake.SOUND, Sight(), false)); assertEquals(Step.SLEEP, Triage.decide(Wake.MOTION, Sight(moving = true), false))
+        for (w in listOf(Wake.ALARM, Wake.SMOKE, Wake.CRYING, Wake.SPEECH)) for (a in listOf(true, false)) assertEquals(Step.THINK, Triage.decide(w, Sight(dark = true), a))
+    }
+    @Test fun nobodyHome() {
+        assertEquals(Step.TELL, Triage.decide(Wake.MOTION, Sight(person = true), true)); assertEquals(Step.ASK, Triage.decide(Wake.MOTION, Sight(), true)); assertEquals(Step.TELL, Triage.decide(Wake.SOUND, Sight(dark = true), true))
+    }
+    @Test fun moneyIsKeptForDanger() { assertTrue(Share.allowed(Wake.SOUND, 59.0, 100)); assertFalse(Share.allowed(Wake.SOUND, 60.0, 100)); assertTrue(Share.allowed(Wake.ALARM, 99.0, 100)); assertFalse(Share.allowed(Wake.ALARM, 100.0, 100)) }
     @Test fun memorySurvives() {
         val f = File.createTempFile("memory", ".json").apply { delete() }; val m = Memory(f); val n = m.remember("the box is on the rug", 1.5, .1); m.remember("wrong"); m.happened("tidied up"); assertTrue(m.forget(n + 1)); assertFalse(m.forget(99))
         val k = Memory(f); assertEquals("the box is on the rug", k.all().single().text); assertEquals(1.5, k.all().single().x!!, 1e-9); assertEquals(listOf("tidied up"), k.lately()); k.newStart(); assertNull(Memory(f).all().single().x)
@@ -79,6 +89,11 @@ class MindTest {
         val t = m.getJSONObject(2).getJSONArray("content").getJSONObject(0); assertEquals("tool_result", t.getString("type")); assertEquals("image", t.getJSONArray("content").getJSONObject(0).getString("type"))
         assertEquals("claude-sonnet-5-6", r.asked[0].getString("model")); assertFalse(r.asked[0].has("thinking")); assertFalse(r.asked[0].has("temperature"))
         assertEquals(2 * (1000 * 2 + 2000 * .2 + 100 * 10) / 1e4, r.cents, 1e-9)
+    }
+    @Test fun aCheapQuestion() {
+        fun words(t: String) = JSONObject().put("stop_reason", "end_turn").put("usage", JSONObject().put("input_tokens", 700).put("output_tokens", 40)).put("content", JSONArray().put(JSONObject().put("type", "text").put("text", t)))
+        val r = run(words("CALM: an empty room"), words("LOOK: water on the floor")); runBlocking { assertNull(r.mind.peek("q", "a bang")); assertEquals("water on the floor", r.mind.peek("q", "a bang")) }
+        assertFalse(r.asked[0].has("tools")); assertEquals(2 * (700 * 2 + 40 * 10) / 1e4, r.cents, 1e-9)
     }
     @Test fun strongerMindForAWhile() { val r = run(call("think_harder", """{"question":"?"}"""), *Array(9) { call("examine") }, call("rest")); r.go(); assertEquals(listOf("claude-sonnet-5-6") + List(8) { "claude-opus-5-6" } + List(2) { "claude-sonnet-5-6" }, r.asked.map { it.getString("model") }) }
     @Test fun stopsWhenTold() { val r = run(call("go"), call("go"), call("go")); r.during = { if (it == 2) r.mind.stop() }; assertEquals(End.STOPPED, r.go()); assertEquals("the second movement never starts", listOf("go"), r.body.used) }

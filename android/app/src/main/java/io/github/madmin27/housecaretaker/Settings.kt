@@ -21,6 +21,8 @@ data class Options(
     val mindDrives: Boolean = false,
     val mindCents: Int = 100,              // most it may spend in a day
     val curious: Int = 0,                  // minutes between own ideas, 0 = none
+    val sleep: Boolean = true,             // the phone sleeps while the board keeps watch
+    val away: Boolean = false,             // nobody is at home: a person is news
 ) {
     val turkish get() = language == "tr"
     val locale: Locale get() = Locale.forLanguageTag(if (turkish) "tr-TR" else "en-US")
@@ -40,7 +42,7 @@ class Settings(context: Context) {
             prefs.getString("language", null) ?: d.language, prefs.getBoolean("watch", d.watch), prefs.getBoolean("onlineSpeech", d.onlineSpeech),
             prefs.getBoolean("push", d.push), prefs.getBoolean("pushPhoto", d.pushPhoto), prefs.getBoolean("heartbeat", d.heartbeat),
             prefs.getString("server", null) ?: d.server, prefs.getString("topic", null) ?: d.topic,
-            prefs.getBoolean("mind", d.mind), prefs.getBoolean("mindDrives", d.mindDrives), prefs.getInt("mindCents", d.mindCents), prefs.getInt("curious", d.curious),
+            prefs.getBoolean("mind", d.mind), prefs.getBoolean("mindDrives", d.mindDrives), prefs.getInt("mindCents", d.mindCents), prefs.getInt("curious", d.curious), prefs.getBoolean("sleep", d.sleep), prefs.getBoolean("away", d.away),
         )
     }
 
@@ -52,6 +54,7 @@ class Settings(context: Context) {
             putBoolean("push", o.push); putBoolean("pushPhoto", o.pushPhoto); putBoolean("heartbeat", o.heartbeat)
             putString("server", o.server); putString("topic", o.topic)
             putBoolean("mind", o.mind); putBoolean("mindDrives", o.mindDrives); putInt("mindCents", o.mindCents); putInt("curious", o.curious)
+            putBoolean("sleep", o.sleep); putBoolean("away", o.away)
         }
     }
 

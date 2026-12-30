@@ -137,7 +137,10 @@ static uint16_t dustRead() {                                         // PMSA003I
     return b[0] == 0x42 && b[1] == 0x4D && sum == (b[30] << 8 | b[31]) ? uint16_t(b[12] << 8 | b[13]) : NO_AIR;
 }
 
+static volatile bool resting = false, dustOn = true;
+
 static void sensorTask(void*) {
+    bool asleep = false;
     static VL53L0X tof[3];
     const int xshut[3] = {PIN_XSHUT_FRONT, PIN_XSHUT_LEFT, PIN_XSHUT_RIGHT};
     bool ok[3] = {false, false, false};
@@ -148,9 +151,14 @@ static void sensorTask(void*) {
     Wire.setTimeOut(20);
     for (;;) {
         const uint32_t now = millis();
+        if (resting != asleep) {                                    // three lasers use 60 mA: they pause while the robot rests
+            asleep = resting;
+            for (int i = 0; i < 3; i++) if (ok[i]) { if (asleep) tof[i].stopContinuous(); else tof[i].startContinuous(); }
+            started = now;
+        }
         bool missing = false;
         for (int i = 0; i < 3; i++) missing |= !ok[i] || now - shared.at[i] > 1000;
-        if (missing && (started == 0 || now - started > 3000)) {    // (re)start all three, one address each
+        if (!asleep && missing && (started == 0 || now - started > 3000)) {    // (re)start all three, one address each
             for (int p : xshut) { pinMode(p, OUTPUT); digitalWrite(p, LOW); }
             delay(10);
             for (int i = 0; i < 3; i++) {
@@ -167,18 +175,18 @@ static void sensorTask(void*) {
             started = millis();
         }
         for (int i = 0; i < 3; i++) {
-            if (!ok[i] || (tof[i].readReg(VL53L0X::RESULT_INTERRUPT_STATUS) & 7) == 0) continue;
+            if (asleep || !ok[i] || (tof[i].readReg(VL53L0X::RESULT_INTERRUPT_STATUS) & 7) == 0) continue;
             const uint16_t mm = tof[i].readRangeContinuousMillimeters();
             if (tof[i].timeoutOccurred() || tof[i].last_status != 0) continue;
             portENTER_CRITICAL(&lock); shared.mm[i] = mm; shared.at[i] = millis(); portEXIT_CRITICAL(&lock);
         }
         const bool imu = imuRead(tilt, yaw);
         portENTER_CRITICAL(&lock); shared.imu = imu; shared.tilt = tilt; shared.yaw = yaw; portEXIT_CRITICAL(&lock);
-        if (now - dustAt > 1000) {
+        if (dustOn && now - dustAt > 1000) {
             dustAt = now; Wire.setClock(100000); const uint16_t d = dustRead(); Wire.setClock(400000);      // this sensor is slower than the others
             portENTER_CRITICAL(&lock); shared.dust = d; portEXIT_CRITICAL(&lock);
         }
-        delay(5);
+        delay(asleep ? 100 : 5);
     }
 }
 
@@ -245,11 +253,11 @@ static void bootButton() {
 // ------------------------------------------------------------------ lights
 static Adafruit_NeoPixel leds(LED_COUNT, PIN_LEDS, NEO_GRB + NEO_KHZ800);
 static void showLights() {
-    const float t = millis() / 1000.f, wave = 0.25f + 0.75f * (0.5f + 0.5f * sinf(t * 2.f));
+    const float t = millis() / 1000.f, wave = 0.25f + 0.75f * (0.5f + 0.5f * sinf(t * (robot.resting ? 0.7f : 2.f)));
     const uint16_t f = robot.state.flags;
-    float r = 0, g = 90, b = 130, k = linked ? 0.5f : 0.4f * wave;      // calm blue; breathing while no phone is connected
+    float r = 0, g = 90, b = 130, k = (robot.resting ? 0.12f : 0.4f) * wave;      // calm blue; slow and dim while it rests
     switch (robot.light) {
-        case LightMode::Auto: break;
+        case LightMode::Auto: if (linked && !robot.resting) k = 0.5f; break;
         case LightMode::Solid: r = robot.r; g = robot.g; b = robot.b; k = 1; break;
         case LightMode::Breathe: r = robot.r; g = robot.g; b = robot.b; k = wave; break;
         case LightMode::Alarm: r = 255; g = b = 0; k = fmodf(t, 0.5f) < 0.25f ? 1 : 0; break;
@@ -277,6 +285,7 @@ void setup() {
     xTaskCreatePinnedToCore(sensorTask, "sensors", 6144, nullptr, 3, nullptr, 0);
     bluetoothBegin();
     for (int p : PIN_PIR) pinMode(p, INPUT_PULLDOWN);
+    pinMode(PIN_DUST_SLEEP, OUTPUT); digitalWrite(PIN_DUST_SLEEP, LOW);
     listenBegin();
     esp_task_wdt_init(1, true);                                         // a stuck control loop restarts the board
     esp_task_wdt_add(nullptr);
@@ -311,8 +320,9 @@ void loop() {
         esp_sleep_enable_ext0_wakeup(gpio_num_t(PIN_CHARGE), 1);        // wake up when the charger is connected
         esp_deep_sleep_start();
     }
-    motorWrite(0, out.left, LEFT_MOTOR_REVERSED);
-    motorWrite(2, out.right, RIGHT_MOTOR_REVERSED);
+    resting = robot.resting;
+    if (robot.resting) motorsOff();                                     // both inputs low: the drivers sleep
+    else { motorWrite(0, out.left, LEFT_MOTOR_REVERSED); motorWrite(2, out.right, RIGHT_MOTOR_REVERSED); }
     servoWrite(out.headDeg);
     feetWrite(out.footDeg, out.feetOn);
     upperWrite(out.upper);
@@ -321,14 +331,21 @@ void loop() {
     static HeardEvent heard;
     static uint32_t heardAt = 0;
     static Air air;
+    static AirClock airClock;
+    static Whisper whisper;
     static Around around;
     static uint16_t quiet = 0;
     quiet = out.left == 0.f && out.right == 0.f && !(robot.state.flags & UpperMoving) ? std::min<uint16_t>(quiet + 1, 1000) : 0;      // its own motors make noise and warmth
     const bool warm[3] = {digitalRead(PIN_PIR[0]) == HIGH, digitalRead(PIN_PIR[1]) == HIGH, digitalRead(PIN_PIR[2]) == HIGH};
     const int16_t moved = around.step(warm, quiet > 50, in.dt);
-    if (tick % 50 == 0) { portENTER_CRITICAL(&lock); heard.dust = shared.dust; portEXIT_CRITICAL(&lock); }
-    const bool smoke = tick % 50 == 0 && heard.dust != NO_AIR && air.feed(heard.dust);
     Listened h = listenPoll();
+    dustOn = airClock.step(in.dt, air.rising(), h.kind == Heard::Alarm);
+    digitalWrite(PIN_DUST_SLEEP, dustOn ? LOW : HIGH);
+    bool smoke = false;
+    if (tick % 50 == 0 && airClock.valid()) {
+        heard.dust = s.dust;
+        smoke = heard.dust != NO_AIR && air.feed(heard.dust, airClock.weight());
+    }
     if (h.kind == Heard::Sound && quiet < 50) h.kind = Heard::Nothing;
     if (smoke) h = {Heard::Smoke, NO_BEARING};
     else if (h.kind == Heard::Nothing && moved != NO_BEARING) h = {Heard::Motion, moved};
@@ -343,10 +360,10 @@ void loop() {
         heard.ears = listenReady(); heard.secondsAgo = uint16_t(std::min<uint32_t>(0xFFFF, (now - heardAt) / 1000));
         uint8_t buf[HEARD_SIZE]; encode(heard, buf);
         heardChar->setValue(buf, HEARD_SIZE);
-        if (linked && (news || tick % 500 == 0)) heardChar->notify();
+        if (linked && (news || (!robot.resting && tick % 500 == 0))) heardChar->notify();
     }
 
-    if (tick % 5 == 0) {
+    if (whisper.due(robot.state, robot.resting, in.dt)) {
         uint8_t buf[STATE_SIZE]; encode(robot.state, buf);
         stateChar->setValue(buf, STATE_SIZE);
         if (linked) stateChar->notify();

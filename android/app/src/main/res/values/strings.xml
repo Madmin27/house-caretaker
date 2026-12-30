@@ -108,4 +108,12 @@
     <string name="arms_start">Start arms</string>
     <string name="arms_park">Park arms</string>
     <string name="alert_smoke">A lot of smoke or fumes near the robot. Please check at once.</string>
+    <string name="settings_sleep">The phone sleeps while the board keeps watch</string>
+    <string name="settings_sleep_note">Needs a connected robot and the watch above. A sound, a movement, dust, a hand in front of the face or a tap wakes it. Without the robot the phone stays awake and listens by itself.</string>
+    <string name="tab_home">At home</string>
+    <string name="tab_away">Nobody home</string>
+    <string name="say_away">Goodbye! I will keep an eye on the house.</string>
+    <string name="say_home">Welcome home!</string>
+    <string name="alert_person">Nobody should be at home, but I see a person.</string>
+    <string name="alert_noise">I heard a loud noise. It is dark, so I cannot see what it was.</string>
 </resources>

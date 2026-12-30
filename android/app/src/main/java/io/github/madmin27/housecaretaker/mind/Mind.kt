@@ -90,6 +90,20 @@ class Mind(private val brain: Brain, private val body: Body, private val budget:
         return End.LONG
     }
 
+    /** A cheap question with one picture and no tools: is this worth getting up for? Returns null when it is not, or when the answer did not come. */
+    suspend fun peek(question: String, why: String): String? {
+        trouble = null
+        val o = body.see(); if (o.picture == null) return null
+        val q = JSONObject().put("model", EVERYDAY).put("max_tokens", 1000).put("system", question).put("output_config", JSONObject().put("effort", "low"))
+            .put("messages", JSONArray().put(message("user", content(Outcome(why, o.picture), ""))))
+        val a = try { brain.ask(q) } catch (e: BrainException) { trouble = e.trouble; return null }
+        budget.add(EVERYDAY, a.optJSONObject("usage") ?: JSONObject())
+        val c = a.getJSONArray("content")
+        val t = (0 until c.length()).map { c.getJSONObject(it) }.filter { it.optString("type") == "text" }.joinToString("") { it.getString("text") }.trim()
+        summary = t
+        return if (t.startsWith("LOOK")) t.removePrefix("LOOK").trim(' ', ':') else null
+    }
+
     private fun message(role: String, content: JSONArray) = JSONObject().put("role", role).put("content", content)
 
     private fun content(o: Outcome, before: String): JSONArray {

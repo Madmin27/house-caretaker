@@ -167,6 +167,11 @@ int main() {
     { Sim s; s.run(1); s.r.command(Sim::cmd(Op::Dock, 1)); s.run(12); CHECK(s.r.state.move == MoveState::Aborted && s.out.footDeg == 90.f); }  // no dock there: folded again
     // ---------------------------------------------------------------- gyro: sees the turn a slipping wheel hides, and forgets its own zero error
     { Sim s; s.in.imu = true; s.in.yawRate = .04f; s.run(3); s.r.command(Sim::cmd(Op::Move, 0, 900)); s.run(6, [&] { s.in.yawRate = .04f + (s.vr - s.vl) / s.r.cfg.track * .8f; }); CHECK(std::fabs(s.a * .8f - 1.571f) < .05f); }
+    { Command c; const uint8_t a[2] = {13, 7}; CHECK(parse(a, 2, c) && c.op == Op::Rest);
+      Sim s; ready(s); s.alive = false; s.r.command(Sim::cmd(Op::Rest)); s.run(1); CHECK(s.r.resting && !s.out.upper.shouldersOn && !s.out.upper.waistOn && s.out.left == 0.f);      // arms at rest: servos off
+      s.r.command(Sim::cmd(Op::KeepAlive)); CHECK(!s.r.resting); }
+    { Sim s; ready(s); up(s, Op::Waist, 30); s.run(3); s.alive = false; s.r.command(Sim::cmd(Op::Rest)); s.run(1); CHECK(s.out.upper.waistOn); }      // not parked: the arms are not dropped
+    { Sim s; s.run(1); s.r.command(Sim::cmd(Op::Move, 1000)); s.run(.5f); s.alive = false; s.r.command(Sim::cmd(Op::Rest)); s.run(1); CHECK(s.r.state.move == MoveState::Aborted && std::fabs(s.vl) < .005f); }
     { HeardEvent h; h.kind = Heard::Crying; h.number = 3; h.ears = true; h.secondsAgo = 300; uint8_t o[HEARD_SIZE]; encode(h, o); CHECK(o[0] == 2 && o[1] == 3 && o[2] == 1 && o[3] == 44 && o[4] == 1 && o[5] == 0xFF && o[6] == 0x7F); }
     std::printf("%d checks, %d failed\n", checks, failed); return failed != 0;
 }

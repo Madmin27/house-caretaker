@@ -12,7 +12,7 @@ constexpr char STATE_UUID[]   = "7a1e0003-5c3b-4e0a-9d42-6f1c8b2d9e10";
 
 constexpr char HEARD_UUID[]   = "7a1e0004-5c3b-4e0a-9d42-6f1c8b2d9e10";
 
-enum class Op : uint8_t { Drive = 1, Stop = 2, Head = 3, Light = 4, Move = 5, ClearFault = 6, Arm = 7, Hand = 8, Waist = 9, Upper = 10, KeepAlive = 11, Dock = 12 };
+enum class Op : uint8_t { Drive = 1, Stop = 2, Head = 3, Light = 4, Move = 5, ClearFault = 6, Arm = 7, Hand = 8, Waist = 9, Upper = 10, KeepAlive = 11, Dock = 12, Rest = 13 };
 enum class LightMode : uint8_t { Auto = 0, Solid = 1, Breathe = 2, Alarm = 3 };
 enum class MoveState : uint8_t { Idle = 0, Running = 1, Done = 2, Aborted = 3 };
 enum class Fault : uint8_t { None = 0, Stall = 1, Encoder = 2, Tipped = 3 };
@@ -56,6 +56,7 @@ inline bool parse(const uint8_t* d, size_t n, Command& c) {
         case 10: if (n != 3 || d[2] > 2) return false; k.op = Op::Upper; k.a = d[2]; break;
         case 11: if (n != 2) return false; k.op = Op::KeepAlive; break;
         case 12: if (n != 3 || d[2] > 1) return false; k.op = Op::Dock; k.a = d[2]; break;
+        case 13: if (n != 2) return false; k.op = Op::Rest; break;
         default: return false;
     }
     c = k;

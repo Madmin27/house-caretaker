@@ -40,12 +40,17 @@ class Caretaker(private val context: Context) {
     private var calm: Job? = null
     private var lastHeartbeat = SystemClock.elapsedRealtime()
 
-    val thinker = Thinker(context, scope, settings, link, speaker, photos, notifier, ::hearWords) { busy, t ->
+    val thinker = Thinker(context, scope, settings, link, speaker, photos, notifier, ::hearWords, { listen(quietly = true) }) { busy, t ->
         if (_mood.value != Mood.ALERT && _mood.value != Mood.WORRIED) _mood.value = if (busy) Mood.THINKING else Mood.HAPPY
         if (t != null) _caption.value = t else if (!busy) _caption.value = ""
     }
 
+    val sleeper get() = thinker.sleeper
+
     init {
+        link.pulse = { scope.launch { check() }; thinker.tick() }
+        sleeper.waved = { sleeper.rouse(60); scope.launch { delay(1500); listen() } }
+        sleeper.carried = { sleeper.rouse(15); thinker.wake(Wake.CARRIED, "Somebody is carrying or moving you.") }
         scope.launch { while (true) { delay(5000); check() } }
         scope.launch {                                                          // the board has ears of its own
             var last = 0
@@ -91,7 +96,8 @@ class Caretaker(private val context: Context) {
     }
     private suspend fun hearWords(): String? = (hearSentence() as? Heard.Words)?.options?.first().also { _mood.value = Mood.THINKING }
 
-    fun listen() {
+    fun listen(quietly: Boolean = false) {
+        sleeper.stay(60)
         val s = link.state.value
         if (s != null && (s.move == MoveState.RUNNING || s.upperMoving)) { stop(); talk?.cancel(); return say(R.string.say_ok) }   // a tap on the face stops a movement
         if (talk?.isActive == true) return
@@ -100,14 +106,14 @@ class Caretaker(private val context: Context) {
             val heard = hearSentence()
             _mood.value = Mood.THINKING
             when (heard) {
-                Heard.Nothing -> say(R.string.say_no_speech)
-                Heard.Unavailable -> say(R.string.say_speech_error)
+                Heard.Nothing -> if (!quietly) say(R.string.say_no_speech)
+                Heard.Unavailable -> if (!quietly) say(R.string.say_speech_error)
                 is Heard.Words -> {
                     val said = heard.options.first()
                     val r = heard.options.firstNotNullOfOrNull { Commands.parse(it, settings.options.value.turkish) }
                     if (r != null && (r == Request.Stop || !settings.options.value.mind || said.trim().split(' ').size <= 4)) answer(r)      // short commands work without the internet
                     else if (thinker.hear(said)) return@launch
-                    else if (r != null) answer(r) else say(R.string.say_not_understood)
+                    else if (r != null) answer(r) else if (!quietly) say(R.string.say_not_understood)
                 }
             }
             if (_mood.value == Mood.THINKING) _mood.value = Mood.HAPPY
@@ -133,6 +139,7 @@ class Caretaker(private val context: Context) {
             Request.Time -> say(R.string.say_time, SimpleDateFormat("HH:mm", settings.options.value.locale).format(Date()))
             Request.Hello -> say(R.string.say_hello)
             Request.Help -> say(R.string.say_help)
+            is Request.Away -> { settings.update { it.copy(away = r.on) }; say(if (r.on) R.string.say_away else R.string.say_home) }
             is Request.Watch -> { watch(r.on); say(if (settings.options.value.watch) R.string.say_watch_on else R.string.say_watch_off) }
         }
     }
@@ -182,6 +189,7 @@ class Caretaker(private val context: Context) {
     private fun urgent(a: Alert) = a == Alert.ALARM_SOUND || a == Alert.CRYING || a == Alert.SMOKE
 
     private suspend fun tell(a: Alert) {
+        sleeper.rouse(if (urgent(a)) 90 else 20)
         val t = when (a) {
             Alert.ALARM_SOUND -> text(R.string.alert_alarm)
             Alert.CRYING -> text(R.string.alert_crying)
@@ -206,7 +214,7 @@ class Caretaker(private val context: Context) {
         scope.launch {                                                                       // the words first, the picture after them
             val urgent = urgent(a)
             val since = SystemClock.elapsedRealtime()
-            var sent = notifier.away(o, t, urgent)
+            var sent = sleeper.hold { notifier.away(o, t, urgent) }
             while (!sent && settings.options.value.pushReady && SystemClock.elapsedRealtime() - since < 6 * 3600_000L) {   // no internet: keep trying
                 delay(45_000)
                 sent = notifier.away(settings.options.value, text(R.string.alert_late, (SystemClock.elapsedRealtime() - since) / 60_000, t), urgent)

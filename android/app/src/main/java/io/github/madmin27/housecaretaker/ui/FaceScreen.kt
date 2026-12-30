@@ -38,6 +38,8 @@ fun FaceScreen(c: Caretaker, open: (Screen) -> Unit) {
     val status by c.link.status.collectAsStateWithLifecycle()
     val robot by c.link.state.collectAsStateWithLifecycle()
 
+    val awake by c.sleeper.awake.collectAsStateWithLifecycle()
+    val lamp by c.thinker.lamp.collectAsStateWithLifecycle()
     var closed by remember { mutableStateOf(false) }
     var glance by remember { mutableStateOf(Offset.Zero) }              // also moves the picture around, against screen burn-in
     LaunchedEffect(Unit) {
@@ -46,14 +48,15 @@ fun FaceScreen(c: Caretaker, open: (Screen) -> Unit) {
             if (Random.nextInt(3) == 0) glance = Offset(Random.nextFloat() * 2 - 1, Random.nextFloat() * 2 - 1)
         }
     }
-    val open01 by animateFloatAsState(if (closed) .06f else 1f, tween(90), label = "blink")
+    val open01 by animateFloatAsState(if (closed || !awake) .06f else 1f, tween(90), label = "blink")
     val look by animateOffsetAsState(glance, tween(500), label = "look")
     val pulse = if (mood == Mood.ALERT || mood == Mood.LISTENING || speaking) {
         rememberInfiniteTransition(label = "pulse").animateFloat(0f, 1f, infiniteRepeatable(tween(260), RepeatMode.Reverse), label = "pulse").value
     } else 0f
 
     Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null) { c.listen() }) {
-        Canvas(Modifier.fillMaxSize()) { face(mood, open01, look, pulse, speaking) }
+        if (lamp) Canvas(Modifier.fillMaxSize()) { drawRect(Color.White) }          // light for the camera in a dark room
+        else Canvas(Modifier.fillMaxSize()) { face(mood, open01, look, pulse, speaking) }
 
         Text(
             caption.ifEmpty { if (status == LinkStatus.CONNECTED) "" else linkText(status) },
@@ -61,12 +64,14 @@ fun FaceScreen(c: Caretaker, open: (Screen) -> Unit) {
             color = Color.White.copy(alpha = .75f), fontSize = 18.sp, textAlign = TextAlign.Center,
         )
         Row(Modifier.align(Alignment.TopEnd).padding(8.dp)) {
+            val away = c.settings.options.collectAsStateWithLifecycle().value.away
+            TextButton({ c.settings.update { it.copy(away = !away) } }) { Text(text(if (away) R.string.tab_away else R.string.tab_home), color = if (away) Color(0xFFFFB454) else Color.White.copy(alpha = .35f)) }
             TextButton({ open(Screen.MIND) }) { Text(text(R.string.tab_mind), color = Color.White.copy(alpha = .35f)) }
             TextButton({ open(Screen.DRIVE) }) { Text(text(R.string.tab_remote), color = Color.White.copy(alpha = .35f)) }
             TextButton({ open(Screen.SETTINGS) }) { Text(text(R.string.tab_settings), color = Color.White.copy(alpha = .35f)) }
         }
         val o by c.settings.options.collectAsStateWithLifecycle()
-        if (o.mind) Canvas(Modifier.align(Alignment.BottomStart).padding(18.dp).size(12.dp)) { drawCircle(Color(0xFF66FF99)) }      // the camera is on
+        if (o.mind && awake) Canvas(Modifier.align(Alignment.BottomStart).padding(18.dp).size(12.dp)) { drawCircle(Color(0xFF66FF99)) }      // the camera is on
         robot?.takeIf { it.batteryLow || it.charging }?.let {
             Text("${it.batteryPercent} %", Modifier.align(Alignment.TopStart).padding(20.dp), color = if (it.charging) Color(0xFF7CFFB0) else Color(0xFFFFB454), fontSize = 16.sp)
         }

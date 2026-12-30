@@ -3,16 +3,16 @@ package io.github.madmin27.housecaretaker.mind
 import kotlin.math.abs
 
 enum class Wake(val pause: Long, val urgent: Boolean = false) {
-    SPEECH(0, true), ALARM(120, true), CRYING(120, true), SMOKE(300, true), FAULT(120), PERSON(600), MOTION(180), SOUND(120), TIMER(0)
+    SPEECH(0, true), ALARM(120, true), CRYING(120, true), SMOKE(300, true), FAULT(120), PERSON(600), MOTION(60), SOUND(30), CARRIED(120), TIMER(0)
 }
 
-/** Decides when something is worth a thought. Seeing is free, thinking costs money. Times in seconds. */
+/** Decides when something is worth a thought. Looking is free, but it wakes the phone; thinking costs money, see [Triage]. Times in seconds. */
 class Attention {
     private val last = mutableMapOf<Wake, Long>()
     private var any = Long.MIN_VALUE / 2
 
     @Synchronized fun worth(w: Wake, now: Long): Boolean {
-        if (!w.urgent && now - any < 45) return false
+        if (!w.urgent && now - any < 15) return false
         if (now - (last[w] ?: (Long.MIN_VALUE / 2)) < w.pause) return false
         last[w] = now; any = now
         return true

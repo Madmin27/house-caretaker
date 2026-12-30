@@ -52,5 +52,11 @@ int main() {
       CHECK(told == 1); }                                                                               // burning: told once
     { Around a; const bool none3[3] = {false, false, false}, left[3] = {true, false, false}; int told = 0; auto go = [&](const bool (&w)[3], bool still, int ticks) { for (int i = 0; i < ticks; i++) told += a.step(w, still, .02f) == 90; };
       go(none3, false, 100); go(left, false, 50); go(none3, true, 100); CHECK(told == 0); go(none3, true, 200); go(left, true, 50); CHECK(told == 1); go(none3, true, 50); go(left, true, 50); CHECK(told == 1); }
+    { AirClock c; int on = 0, valid = 0; for (int i = 0; i < 36000; i++) { on += c.step(.1f, false, false); valid += c.valid(); } CHECK(on > 5300 && on < 5500 && valid > 1700);      // 15 % of the time
+      c.step(.1f, false, true); int kept = 0; for (int i = 0; i < 5000; i++) kept += c.step(.1f, false, false); CHECK(kept == 5000);                                       // an alarm was heard
+      AirClock d; Air a; int told = 0, first = -1; for (int i = 0; i < 36000; i++) { const bool on2 = d.step(.1f, a.rising(), false); if (on2 && d.valid() && i % 10 == 0 && a.feed(i > 18500 ? 500 : 12, d.weight())) { told++; if (first < 0) first = i; } }
+      CHECK(told == 1 && first - 18500 < 3600); std::printf("smoke told after %d s, although the sensor sleeps most of the time\n", (first - 18500) / 10); }
+    { Whisper w; State s; int n = 0; for (int i = 0; i < 500; i++) n += w.due(s, false, .02f); CHECK(n > 95 && n < 105); n = 0; for (int i = 0; i < 30000; i++) n += w.due(s, true, .02f); CHECK(n == 10);
+      s.flags |= Driving | SensorFault; CHECK(!w.due(s, true, .02f)); s.flags |= BatteryLow; CHECK(w.due(s, true, .02f)); s.fault = Fault::Tipped; CHECK(w.due(s, true, .02f)); }
     std::printf("%d checks, %d failed\n", checks, failed); return failed != 0;
 }

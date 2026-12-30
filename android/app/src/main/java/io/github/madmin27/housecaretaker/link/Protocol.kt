@@ -41,6 +41,9 @@ sealed interface Command {
     /** Sent while nothing else is: the board stops every movement after one second of silence. */
     data object KeepAlive : Command
 
+    /** The phone goes to sleep and the board keeps watch. Every other command ends the rest. */
+    data object Rest : Command
+
     fun encode(seq: Int): ByteArray {
         fun frame(op: Int, vararg rest: Int) = byteArrayOf(op.toByte(), seq.toByte(), *ByteArray(rest.size) { rest[it].toByte() })
         fun two(op: Int, a: Int, b: Int): ByteArray {
@@ -61,6 +64,7 @@ sealed interface Command {
             is Waist -> frame(9, degrees.coerceIn(-88, 88))
             is UpperBody -> frame(10, mode.ordinal)
             KeepAlive -> frame(11)
+            Rest -> frame(13)
             is Dock -> frame(12, if (enter) 1 else 0)
         }
     }
