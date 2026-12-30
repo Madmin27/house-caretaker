@@ -179,7 +179,7 @@ class Thinker(
         return ok
     }
 
-    /** One picture, one line: about a fifth of a cent. */
+    /** One picture, one line: about a hundredth of a cent. */
     private suspend fun ask(w: Wake, why: String): String? {
         if (!affordable(w)) return null
         show(true, null)
@@ -193,7 +193,7 @@ class Thinker(
         if (!affordable(w)) return
         show(true, null)
         val lately = memory.lately().takeLast(5)
-        val end = mind.think((if (lately.isEmpty()) "" else "Lately: " + lately.joinToString(" | ") + "\n") + "Now: " + why) { t -> note(t); show(true, t) }
+        val end = mind.think((if (lately.isEmpty()) "" else "Lately: " + lately.joinToString(" | ") + "\n") + "Now: " + why, careful = (w.urgent && w != Wake.SPEECH) || settings.options.value.away) { t -> note(t); show(true, t) }
         _trouble.value = if (end == End.TROUBLE) mind.trouble else null
         _overBudget.value = end == End.BUDGET
         note("- " + end.name.lowercase() + ", %.1f cents today".format(Locale.ROOT, budget.spent()))

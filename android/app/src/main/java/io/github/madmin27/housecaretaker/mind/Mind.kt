@@ -26,10 +26,10 @@ class Budget(private val today: () -> String, private val load: () -> Pair<Strin
     fun spent(): Double = load().let { (d, c) -> if (d == today()) c else 0.0 }
     fun add(model: String, usage: JSONObject) {
         val (i, o) = PRICES[model] ?: PRICES.getValue(Mind.STRONG)
-        val c = usage.optInt("input_tokens") * i + usage.optInt("cache_creation_input_tokens") * i * 1.25 + usage.optInt("cache_read_input_tokens") * i * .1 + usage.optInt("output_tokens") * o
+        val c = usage.optInt("input_tokens") * i + usage.optInt("cache_creation_input_tokens") * i * 1.25 + usage.optInt("cache_read_input_tokens") * i * (if (model == Mind.QUICK) .1 else .05) + usage.optInt("output_tokens") * o
         save(today(), spent() + c / 1e6 * 100)
     }
-    private companion object { val PRICES = mapOf(Mind.EVERYDAY to (2.0 to 10.0), Mind.STRONG to (4.0 to 20.0)) }     // dollars per million tokens, December 2026
+    private companion object { val PRICES = mapOf(Mind.QUICK to (.1 to .5), Mind.EVERYDAY to (2.0 to 10.0), Mind.STRONG to (4.0 to 20.0)) }     // dollars per million tokens, December 2026
 }
 
 enum class End { RESTED, STOPPED, BUDGET, TROUBLE, LONG }
@@ -50,22 +50,24 @@ class Mind(private val brain: Brain, private val body: Body, private val budget:
     fun hear(text: String) { words += text }
     fun stop() { stop = true }
 
-    suspend fun think(why: String, thought: (String) -> Unit): End {
+    /** [careful]: danger, or nobody at home. Then the thought does not begin with the cheapest model. */
+    suspend fun think(why: String, careful: Boolean = false, thought: (String) -> Unit): End {
         busy = true; stop = false; restMinutes = null; summary = null; trouble = null
-        try { return loop(why, thought) } finally { busy = false }
+        try { return loop(why, if (careful) 1 else 0, thought) } finally { busy = false }
     }
 
-    private suspend fun loop(why: String, thought: (String) -> Unit): End {
-        val talk = JSONArray(); var strong = false; var strongLeft = 0; var spoke = false
+    private suspend fun loop(why: String, first: Int, thought: (String) -> Unit): End {
+        val talk = JSONArray(); var usual = first; var level = first; var left = 0; var before = first; var spoke = false
         body.see().let { talk.put(message("user", content(it, "$why\n\n"))) }
         repeat(STEPS) {
             if (stop) return End.STOPPED
             if (budget.spent() >= limitCents()) return End.BUDGET
+            if (level != before) { forgetThinking(talk); before = level }
             forgetOldPictures(talk); remember(talk)
-            val model = if (strong) STRONG else EVERYDAY
+            val model = MODELS[level]
             val a = try { brain.ask(request(model, talk)) } catch (e: BrainException) { trouble = e.trouble; return End.TROUBLE }
             budget.add(model, a.optJSONObject("usage") ?: JSONObject())
-            if (strong && --strongLeft <= 0) strong = false
+            if (level > usual && --left <= 0) level = usual
             val c = a.getJSONArray("content"); talk.put(message("assistant", c))
             var call: JSONObject? = null; val text = StringBuilder()
             for (i in 0 until c.length()) c.getJSONObject(i).let { b -> when (b.optString("type")) { "text" -> text.append(b.getString("text")); "tool_use" -> if (call == null) call = b } }
@@ -79,8 +81,9 @@ class Mind(private val brain: Brain, private val body: Body, private val budget:
             }
             val name = t.getString("name"); val input = t.optJSONObject("input") ?: JSONObject()
             if (name == "say" || name == "ask") spoke = true
-            val o = try { body.use(name, input) } catch (e: org.json.JSONException) { Outcome("that call was incomplete: ${e.message}") }
-            if (o.harder) { strong = true; strongLeft = STRONG_STEPS }
+            val o = if (level == 0 && name in EXACT) { usual = 1; level = 1; Outcome("not done yet: a more careful mind takes over, because this needs an exact point. Look at the last picture and point again") }
+            else try { body.use(name, input) } catch (e: org.json.JSONException) { Outcome("that call was incomplete: ${e.message}") }
+            if (o.harder) { level = minOf(level + 1, MODELS.lastIndex); left = STRONG_STEPS }
             if (o.rest != null) { restMinutes = o.rest; summary = input.optString("summary").ifEmpty { null }; return End.RESTED }
             val r = JSONObject().put("type", "tool_result").put("tool_use_id", t.getString("id")).put("content", content(o, ""))
             val m = JSONArray().put(r)
@@ -94,10 +97,10 @@ class Mind(private val brain: Brain, private val body: Body, private val budget:
     suspend fun peek(question: String, why: String): String? {
         trouble = null
         val o = body.see(); if (o.picture == null) return null
-        val q = JSONObject().put("model", EVERYDAY).put("max_tokens", 1000).put("system", question).put("output_config", JSONObject().put("effort", "low"))
+        val q = JSONObject().put("model", QUICK).put("max_tokens", 1000).put("system", question).put("output_config", JSONObject().put("effort", "low"))
             .put("messages", JSONArray().put(message("user", content(Outcome(why, o.picture), ""))))
         val a = try { brain.ask(q) } catch (e: BrainException) { trouble = e.trouble; return null }
-        budget.add(EVERYDAY, a.optJSONObject("usage") ?: JSONObject())
+        budget.add(QUICK, a.optJSONObject("usage") ?: JSONObject())
         val c = a.getJSONArray("content")
         val t = (0 until c.length()).map { c.getJSONObject(it) }.filter { it.optString("type") == "text" }.joinToString("") { it.getString("text") }.trim()
         summary = t
@@ -127,6 +130,11 @@ class Mind(private val brain: Brain, private val body: Body, private val budget:
         talk.getJSONObject(talk.length() - 1).getJSONArray("content").let { it.getJSONObject(it.length() - 1).put("cache_control", JSONObject().put("type", "ephemeral")) }
     }
 
+    /** Private notes of one model are of no use to another. */
+    private fun forgetThinking(talk: JSONArray) {
+        for (i in 0 until talk.length()) talk.getJSONObject(i).let { m -> if (m.getString("role") == "assistant") m.getJSONArray("content").let { c -> for (k in c.length() - 1 downTo 0) if (c.getJSONObject(k).optString("type").endsWith("thinking") && c.length() > 1) c.remove(k) } }
+    }
+
     /** Dropping one picture makes everything after it expensive again. So many stay, and then most go at once. */
     private fun forgetOldPictures(talk: JSONArray) {
         val all = mutableListOf<Pair<JSONArray, Int>>()
@@ -138,8 +146,11 @@ class Mind(private val brain: Brain, private val body: Body, private val budget:
     }
 
     companion object {
+        const val QUICK = "claude-haiku-5-5"               // one-picture questions and conversation: a twentieth of the price
         const val EVERYDAY = "claude-sonnet-5-6"
         const val STRONG = "claude-opus-5-6"
+        val MODELS = listOf(QUICK, EVERYDAY, STRONG)
+        val EXACT = setOf("go_to", "pick_up", "put_down")
         const val STEPS = 60
         const val STRONG_STEPS = 8
         const val PICTURES = 20

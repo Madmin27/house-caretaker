@@ -33,6 +33,7 @@ charging feet ── bridge of 4 x SS54 ──┴── LiFePO4 charger (14.2 V,
 | 8 | Tilt servo signal | |
 | 10, 11 | SDA, SCL | Three VL53L0X, the IMU and the PMSA003I. All on 3.3 V except the PMSA003I: **5 V** supply, its signals are 3.3 V |
 | 41, 42 | SDA, SCL of the PCA9685 (0x40) | Its own bus: a fault in the waist cable must not blind the stair sensors |
+| | *Kept free:* heat camera AMG8833 (0x69) on the bus of 41, 42 | Leave a 4-pin plug at the servo board: 3.3 V, ground, SDA, SCL |
 | 9 | OE of the PCA9685 (servos off) | 2.2 kΩ from OE to 3.3 V **on the servo board**: a reset, a broken wire or a sleeping ESP32 then switches all servos off |
 | 12, 13, 14 | XSHUT front, left stair, right stair | |
 | 15, 16 | Left encoder A, B | Encoder supply 3.3 V |

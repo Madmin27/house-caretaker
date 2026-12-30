@@ -87,15 +87,22 @@ class MindTest {
         assertEquals(listOf("look", "rest"), r.body.used); assertEquals(listOf("I look left"), r.thoughts); assertEquals("all quiet", r.mind.summary); assertEquals(20, r.mind.restMinutes)
         val m = r.asked[1].getJSONArray("messages"); assertEquals(3, m.length()); assertEquals("abc", m.getJSONObject(1).getJSONArray("content").getJSONObject(0).getString("signature"))      // goes back unchanged
         val t = m.getJSONObject(2).getJSONArray("content").getJSONObject(0); assertEquals("tool_result", t.getString("type")); assertEquals("image", t.getJSONArray("content").getJSONObject(0).getString("type"))
-        assertEquals("claude-sonnet-5-6", r.asked[0].getString("model")); assertFalse(r.asked[0].has("thinking")); assertFalse(r.asked[0].has("temperature"))
-        assertEquals(2 * (1000 * 2 + 2000 * .2 + 100 * 10) / 1e4, r.cents, 1e-9)
+        assertEquals("claude-haiku-5-5", r.asked[0].getString("model")); assertFalse(r.asked[0].has("thinking")); assertFalse(r.asked[0].has("temperature"))
+        assertEquals(2 * (1000 * .1 + 2000 * .01 + 100 * .5) / 1e4, r.cents, 1e-9)
     }
     @Test fun aCheapQuestion() {
         fun words(t: String) = JSONObject().put("stop_reason", "end_turn").put("usage", JSONObject().put("input_tokens", 700).put("output_tokens", 40)).put("content", JSONArray().put(JSONObject().put("type", "text").put("text", t)))
         val r = run(words("CALM: an empty room"), words("LOOK: water on the floor")); runBlocking { assertNull(r.mind.peek("q", "a bang")); assertEquals("water on the floor", r.mind.peek("q", "a bang")) }
-        assertFalse(r.asked[0].has("tools")); assertEquals(2 * (700 * 2 + 40 * 10) / 1e4, r.cents, 1e-9)
+        assertFalse(r.asked[0].has("tools")); assertEquals(2 * (700 * .1 + 40 * .5) / 1e4, r.cents, 1e-9)
     }
-    @Test fun strongerMindForAWhile() { val r = run(call("think_harder", """{"question":"?"}"""), *Array(9) { call("examine") }, call("rest")); r.go(); assertEquals(listOf("claude-sonnet-5-6") + List(8) { "claude-opus-5-6" } + List(2) { "claude-sonnet-5-6" }, r.asked.map { it.getString("model") }) }
+    @Test fun strongerMindForAWhile() { val r = run(call("think_harder", """{"question":"?"}"""), *Array(9) { call("examine") }, call("rest")); r.go(); assertEquals(listOf("claude-haiku-5-5") + List(8) { "claude-sonnet-5-6" } + List(2) { "claude-haiku-5-5" }, r.asked.map { it.getString("model") }) }
+    @Test fun exactWorkNeedsABetterMind() {
+        val r = run(call("look"), call("pick_up"), call("pick_up"), call("think_harder"), call("look"), call("rest")); r.go()
+        assertEquals(listOf("claude-haiku-5-5", "claude-haiku-5-5", "claude-sonnet-5-6", "claude-sonnet-5-6", "claude-opus-5-6", "claude-opus-5-6"), r.asked.map { it.getString("model") })
+        assertEquals("the first try is not carried out", listOf("look", "pick_up", "think_harder", "look", "rest"), r.body.used)
+        assertFalse("notes of another model stay out", r.asked[2].getJSONArray("messages").toString().contains("\"thinking\"")); assertTrue(r.asked[3].getJSONArray("messages").toString().contains("\"thinking\""))
+    }
+    @Test fun dangerStartsCarefully() { val r = run(call("rest")); runBlocking { r.mind.think("smoke", careful = true) {} }; assertEquals("claude-sonnet-5-6", r.asked[0].getString("model")) }
     @Test fun stopsWhenTold() { val r = run(call("go"), call("go"), call("go")); r.during = { if (it == 2) r.mind.stop() }; assertEquals(End.STOPPED, r.go()); assertEquals("the second movement never starts", listOf("go"), r.body.used) }
     @Test fun stopsAtTheBudget() { val r = run(call("look"), call("look"), call("look"), limit = 0); assertEquals(End.BUDGET, r.go()); assertTrue(r.asked.isEmpty()) }
     @Test fun hearsWordsWhileBusy() { val r = run(call("look"), call("rest")); r.during = { if (it == 1) r.mind.hear("come here") }; r.go(); assertTrue(r.asked[1].getJSONArray("messages").getJSONObject(2).toString().contains("come here")) }

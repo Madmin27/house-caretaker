@@ -9,7 +9,7 @@ The board needs a fraction of that and never tires. So the board keeps watch, an
 |---|---|---|---|
 | 1. Notice | Board, always on | Sound and its direction, movement, dust, somebody in front, battery, being tipped over | ~1.2 W, no money |
 | 2. Look | Phone, 6 to 30 s | Wakes up, turns towards the event, recognises people and things by itself | ~6 W while awake, no money |
-| 3. Think | Claude | First one picture and one line ("calm" or "look"). Only if that is not enough: the full loop of looking, moving and looking again | ~0.2 cents, then 2 to 6 cents |
+| 3. Think | Claude | First one picture and one line ("calm" or "look"). Only if that is not enough: the full loop of looking, moving and looking again | about 0.01 cents, then 0.1 to 5 cents |
 
 What goes how far:
 
@@ -23,7 +23,7 @@ What goes how far:
 
 - An alarm never waits for the camera, for Claude or for the internet to think: the message goes out first.
 - Routine may use 60 % of the money of the day. The rest is kept for alarms and for people who speak to it.
-- During a conversation everything sent before is read from the cache at a tenth of the price. Ten steps cost about 5 cents instead of 10.
+- During a conversation everything sent before is read from the cache at a tenth of the price. Ten steps of tidying up cost about 5 cents instead of 10.
 - **The phone sleeps only while the board is connected and its ears work.** If the connection breaks, the phone stays awake and listens by itself.
 
 ## A day in numbers
@@ -33,8 +33,8 @@ From [`simulation/day.py`](../simulation/day.py): 40 wake-ups, 6 one-picture que
 | | Battery | On one charge | Claude |
 |---|---|---|---|
 | Always awake, a thought every minute | 149 Wh a day | 5 h about 5 dollars a day |
-| Always awake, thinks when needed | 149 Wh a day | 5 h | about 20 cents a day |
-| **Sleeps, looks first, then thinks** | **37 Wh a day** | **22 h** | **about 20 cents a day** |
+| Always awake, thinks when needed | 149 Wh a day | 5 h | about 10 cents a day |
+| **Sleeps, looks first, then thinks** | **37 Wh a day** | **22 h** | **about 10 cents a day** |
 
 The largest consumer during the rest is likely to be the servos: they draw current even without a signal. A switch in front of the two 6 V converters would save up to about 0.5 W. Measure first.
 
@@ -70,7 +70,7 @@ Not used, on purpose: the compass (motors and speaker disturb it), GPS (no recep
 
 ## What would help most next
 
-1. A small heat camera (AMG8833, 8 x 8 points) beside the phone: a stove that was left on, somebody on the floor in the dark. The normal camera sees neither.
+1. A small heat camera (AMG8833, 8 x 8 points) beside the phone: a stove that was left on, somebody on the floor in the dark. The normal camera sees neither. **Its place is kept free:** address 0x69 on the bus of the upper body, a plug at the servo board, and a small bracket under one of the knurled nuts of the phone holder, so that it tilts with the head. The bracket is drawn when the module has been bought and measured.
 2. Water sensors under the washing machine and the sinks, by radio. The robot cannot smell water; it only sees it when it looks there.
 3. A wake word on the board. Today it is a clap, a hand in front of the face or a tap.
 
@@ -78,7 +78,8 @@ Not used, on purpose: the compass (motors and speaker disturb it), GPS (no recep
 
 Claude gets the picture, a short report of all senses and the tools in [`tools.json`](../android/app/src/main/assets/mind/tools.json): look, go, go to a point, pick up, put down, take a sharp picture, say, ask, tell the owner, remember, rest. After every movement it sees the result and decides again. Its instructions are in [`prompt.txt`](../android/app/src/main/assets/mind/prompt.txt).
 
-- Everyday thoughts: Claude Sonnet. It can ask for Claude Opus for a hard problem.
+- Three models, from cheap to strong. **Haiku** answers one-picture questions and talks. **Sonnet** takes over when an exact point in the picture is needed (driving to a thing, picking up), when there is danger, or when nobody is at home. **Opus** only when asked for help with a hard problem.
+- An API key is needed. An app may not log in with a Claude subscription, but [Max, Ultra and Team plans include monthly API credits](https://platform.claude.com/docs/en/about-claude/api-credits-for-subscribers) that work with a key of the linked Console organization.
 - The board keeps the last word: stairs, obstacles, a stuck wheel and the arms are checked there, whatever Claude wants.
 - [Film of a simulated run](images/mind.mp4): it finds a puddle, tells the owner, then puts two toys into a box, misses once and tries again. Claude Opus 5.6 chose every step and saw only the robot's camera. The steps were passed on by hand; the app's own connection to Claude has not been tried yet.
 
