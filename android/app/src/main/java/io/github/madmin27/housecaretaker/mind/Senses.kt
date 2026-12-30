@@ -18,13 +18,12 @@ class Senses(private val context: Context) : SensorEventListener {
     private val g = FloatArray(3)                               // slow gravity, phone axes
     @Volatile var yaw: Double? = null; private set              // radians, positive to the robot's left
     @Volatile var lux: Float? = null; private set
-    @Volatile var pressure: Float? = null; private set
     @Volatile private var bumpAt = 0L
     @Volatile var eyeAtRight = true                              // which end of the phone carries the front camera; set from the screen rotation
 
     fun start() {
         for (t in intArrayOf(Sensor.TYPE_GAME_ROTATION_VECTOR, Sensor.TYPE_ACCELEROMETER)) manager?.getDefaultSensor(t)?.let { manager.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
-        for (t in intArrayOf(Sensor.TYPE_LIGHT, Sensor.TYPE_PRESSURE)) manager?.getDefaultSensor(t)?.let { manager.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL) }
+        manager?.getDefaultSensor(Sensor.TYPE_LIGHT)?.let { manager.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL) }
     }
     fun stop() { manager?.unregisterListener(this); yaw = null }
 
@@ -32,7 +31,6 @@ class Senses(private val context: Context) : SensorEventListener {
     override fun onSensorChanged(e: SensorEvent) {
         when (e.sensor.type) {
             Sensor.TYPE_LIGHT -> lux = e.values[0]
-            Sensor.TYPE_PRESSURE -> pressure = e.values[0]
             Sensor.TYPE_ACCELEROMETER -> {
                 var jump = 0f
                 for (i in 0..2) { jump += abs(e.values[i] - g[i]); g[i] += (e.values[i] - g[i]) * (if (g[2] == 0f && g[0] == 0f) 1f else .04f) }

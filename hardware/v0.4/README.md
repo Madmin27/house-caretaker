@@ -1,6 +1,8 @@
-# Body v0.5
+# Body v0.6
 
 ![Looking ahead, turned with a wave, picking up a 40 mm block](../../docs/images/waist.png)
+
+New in v0.6: the cover has places for two microphones and three movement sensors, and slots that bring air to the dust sensor. Only `base_cover` has changed. The sensors are held with hot glue; the dust sensor stands on foam tape on the main plate, its openings towards the side slots.
 
 New in v0.5:
 

@@ -50,7 +50,9 @@ Keep a hand on the switch.
 
 8. **Turning.** Say "turn 180 degrees" and measure. If it turns too little, raise `track` in `robot.h` by the same percentage (the simulation suggests about 6 %).
 9. **Charging feet.** Hold the robot up and send *Dock*: both feet must swing straight down, and fold away level when you send *leave*. Correct `FOOT_FOLDED_US` in `pins.h`. If a foot turns the wrong way, change the sign in `FOOT_US_PER_DEG`.
-10. **Ears.** Every minute the serial monitor prints how long the sound model takes. Clap: it must change from *quiet* to *listening*. If it hears a crying recording only from very near, lower `MICROPHONE_SHIFT` by one.
+10. **Ears.** Every minute the serial monitor prints how long the sound model takes. Clap: it must change from *quiet* to *listening*. If it hears a crying recording only from very near, lower `MICROPHONE_SHIFT` by one. Then clap on the left side of the robot: the monitor must print a bearing above 30. If it is below -30, set `MICROPHONES_SWAPPED`.
+11. **Movement and dust.** Keep still for ten seconds, then wave beside and behind the robot: *noticed: 5* with bearing 90, -90 or 180. The small fan of the dust sensor runs for 45 s after a start and then every five minutes.
+12. **Sleep.** Switch on *Keep watch*, leave the robot alone for two minutes: the lights breathe slowly and the screen goes dark. Clap: it must wake up. Then switch Bluetooth of the phone off during a sleep: after a moment the phone must listen by itself (*the phone listens* in the log).
 11. **Waist and arms, on a table, nobody within reach.** Put both arms into the rest position by hand: upper arms level and forwards, forearms up, hands closed, waist straight. Only then switch the upper body on. The servos start one group after the other, and each one jumps the last few degrees. Calibrate `UPPER_ZERO_US` one servo at a time.
 
 ## What it cannot see

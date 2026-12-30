@@ -1,4 +1,4 @@
-# Bill of materials (v0.5 draft)
+# Bill of materials (v0.6 draft)
 
 | Part | Qty | Notes |
 |---|---|---|
@@ -21,7 +21,10 @@
 | 12 V to 5 V converter, at least 3 A continuous | 1 | Board and lights |
 | Omni wheel, 58 mm, double row, 26 mm wide, 12 mm bore | 1 | Rear wheel. Often sold as "58 mm plastic omni wheel, NXT compatible" |
 | MG90S servo, 180° version | 2 | Folding charging feet, besides the four for the arms |
-| INMP441 microphone module (I2S) | 1 | The ears of the board. Optional: everything else works without it |
+| INMP441 microphone module (I2S), round, 14 mm | 2 | The ears of the board, left and right. Without them the phone cannot sleep |
+| AM312 movement sensor (mini PIR), 10 mm lens | 3 | Left, right, behind. Optional |
+| PMSA003I fine dust sensor, 38 x 35 x 12 mm, with cable adapter | 1 | Optional, about 40 dollars. At I2C address 0x12 |
+| 2N7000 transistor | 1 | Puts the dust sensor to sleep |
 | Nickel or brass strip, 10 x 0.3 mm, 50 mm long | 2 | Charging pads |
 | Bridge rectifier made of 4 x SS54 | 1 | Behind the charging pads, so their polarity does not matter |
 | M3 x 12, nut | 4 | Rear wheel fork |

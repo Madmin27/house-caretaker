@@ -6,7 +6,7 @@ Goal: a robot that moves around the house, listens, looks, and alerts your phone
 |---|---|---|
 | Crying baby | Offline sound recognition on the phone and, separately, on the board | Robot |
 | Smoke alarm sounding | The same | Robot |
-| Smoke, fire | Certified smoke detector; the robot drives over and looks | Ceiling + robot |
+| Smoke, fire | Certified smoke detector on the ceiling. The robot hears it, measures dust near the floor, goes and looks, and sends a picture | Ceiling + robot |
 | Food left on the stove | Fixed temperature sensor facing the stove, plus a timer; the robot confirms | Kitchen + robot |
 | Water leak | Water sensors on the floor (under the washing machine and sinks) | Fixed spots + robot |
 
@@ -29,13 +29,13 @@ Steps 1 to 3 are written but not yet tried on a real robot.
 5. Charging dock and returning to it (folding feet and backing in designed, tried in simulation; switching the dock on and finding it are open)
 6. Turning at the waist to look around without driving (parts designed, firmware written, tried in simulation)
 7. Useful arms: picking up small toys and putting them in a box (parts designed, firmware written, tried in simulation)
-8. Learning the house: "go and check the kitchen"
+8. Sleeping, looking and thinking: the board watches, the phone wakes up, Claude decides (written, tried in simulation and on an emulator; see [senses](senses.md))
+9. Learning the house: "go and check the kitchen"
 
 ## Waist and arms
 
 The parts are designed and the firmware moves them in the [simulation](../simulation), see [`hardware/v0.4`](../hardware/v0.4#arms). Still to do:
 
-- Buttons and voice commands in the app.
-- Finding a toy with the phone camera and driving up to it. In the simulation the route is scripted.
+- Finding a toy with the camera works in the [simulation](images/mind.mp4), not tried on a robot.
 - A current sensor on the 6 V supplies, to notice a blocked arm.
 - Keeping the arms off for a while after a baby has been heard. The app already stops every movement.

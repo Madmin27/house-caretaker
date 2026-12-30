@@ -7,8 +7,8 @@ The same definitions are in `firmware/lib/core/protocol.h` and `android/.../link
 |---|---|---|
 | Service | `7a1e0001-5c3b-4e0a-9d42-6f1c8b2d9e10` | |
 | Command | `7a1e0002-…` | write, only after pairing |
-| State | `7a1e0003-…` | read and notify (10 per second), only after pairing |
-| Heard | `7a1e0004-…` | read, and notify when the board recognises a sound; only after pairing |
+| State | `7a1e0003-…` | read and notify (10 per second; once a minute and on changes during a rest), only after pairing |
+| Heard | `7a1e0004-…` | read, and notify when the board notices something; only after pairing |
 
 **Pairing:** each board makes its own six-digit code at the first start and prints it on the USB serial port (115200 baud).
 Holding the BOOT button for five seconds forgets all phones and makes a new code.
@@ -30,6 +30,7 @@ Every command is `op, seq, data…`. The board reports the last `seq` it has acc
 | 9 | Waist | `i8` degrees, positive to the left | -88…+88, refused while an arm is down |
 | 10 | Upper body | `u8` 0 off, 1 on, 2 park | On: only after a person has put the arms into the rest position |
 | 12 | Dock | `u8` 1 back onto the dock, 0 leave it | Backs up at 5 cm/s, at most 36 cm, until the feet feel a voltage. The feet swing down first and fold away before the robot leaves. The app first places the robot with its back to the dock |
+| 13 | Rest | | The phone goes to sleep. Motors, distance sensors and parked arms go off, messages become rare. Every other command ends the rest |
 | 11 | Keep alive | | Send at least every 0.5 s when nothing else is sent; after 1 s of silence every movement stops |
 
 Left and right are the robot's own.
@@ -46,7 +47,7 @@ Left and right are the robot's own.
 
 | Byte | Type | Meaning |
 |---|---|---|
-| 0 | u8 | Protocol version, 3 |
+| 0 | u8 | Protocol version, 4 |
 | 1 | u8 | Last accepted `seq` |
 | 2 | u16 | Flags, below |
 | 4 | u16 | Battery, mV (0 = not measured) |
@@ -63,13 +64,15 @@ Flags, from bit 0: obstacle stop, obstacle slow, drop ahead, sensor fault, batte
 reverse limit, drive command timed out, IMU present, battery not measured,
 upper body ready, upper body moving, upper body parked, last upper body command refused.
 
-## Heard (board to phone), 5 bytes
+## Heard (board to phone), 9 bytes
 
 | Byte | Type | Meaning |
 |---|---|---|
-| 0 | u8 | 0 nothing yet, 1 alarm, 2 crying, 3 the microphone is dead |
-| 1 | u8 | Number of the event, 1 to 255; changes with every new sound |
+| 0 | u8 | 0 nothing yet, 1 alarm, 2 crying, 3 the microphone is dead, 4 a sudden sound, 5 movement, 6 a lot of dust in the air |
+| 1 | u8 | Number of the event, 1 to 255; changes with every new event |
 | 2 | u8 | 1 when the ears of the board are working |
 | 3 | u16 | Seconds since then |
+| 5 | i16 | Direction in degrees, positive to the robot's left; 0x7FFF = unknown. Sounds: -90 to 90, and from behind they look the same as from the front. Movement: 0, 90, -90 or 180 |
+| 7 | u16 | Fine dust (PM2.5) in micrograms per cubic metre; 0xFFFF = no sensor |
 
 The board listens without the phone. After an alarm it blinks red by itself until it gets a Light command.

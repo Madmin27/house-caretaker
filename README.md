@@ -6,12 +6,14 @@ A small home robot that uses an old Android phone as its brain, face, camera and
 
 The phone and the arms turn at the waist, and the holder fits almost any phone.
 It drives around, over door sills and carpets, talks, stops at obstacles and stairs, listens for alarms and a crying baby, and sends a message
-to your own phone. Where it is going: see the [roadmap](docs/roadmap.md).
+to your own phone. The board keeps watch while the phone sleeps; when something happens the phone wakes up and looks, and Claude decides what to do
+when the phone cannot explain it. See [senses, sleep and thinking](docs/senses.md). Where it is going: see the [roadmap](docs/roadmap.md).
 
 [![Physics simulation](docs/images/simulation.webp)](docs/images/simulation.mp4)
 
 [Watch the physics simulation](docs/images/simulation.mp4) (53 s): it picks up two toys, stops at the stairs and in front of the sofa. The movements come from the real firmware logic, the route is scripted.
 [Second video](docs/images/floor.mp4) (39 s): a 15 mm door sill, a 12 mm carpet and the charging dock.
+[Third video](docs/images/mind.mp4) (2 min): nothing is scripted. Claude sees through the robot's camera, reports a puddle and tidies up two toys.
 
 > **Nothing has been printed, wired or driven yet.** The body is checked in CAD, the firmware in a simulation, the app on an emulator.
 > This robot is not a safety device. It does not replace certified smoke, gas or CO detectors, or a baby monitor.
@@ -23,11 +25,11 @@ to your own phone. Where it is going: see the [roadmap](docs/roadmap.md).
 | [`hardware/v0.4`](hardware/v0.4) | Body with a turning waist, universal phone holder, wheels and motorised arms: 37 STL files and the scripts that make them | Parts fit in CAD; no test print yet |
 | [`simulation`](simulation) | Physics simulation driven by the real firmware logic, with household scenarios | All scenarios pass |
 | [`firmware`](firmware) | ESP32-S3 controller: motors, sensors, waist and arms, safety, Bluetooth | Builds, simulation tests pass; not run on a board yet |
-| [`android`](android) | Phone app: face, voice commands (English and Turkish), watch, alerts | Builds, runs on an emulator; not tried with a robot yet |
-| [`docs`](docs) | [Parts to buy](docs/bill-of-materials.md), [wiring](docs/wiring.md), [assembly and first start](docs/assembly.md), [power](docs/power-and-charging.md), [Bluetooth messages](docs/protocol.md), [hearing](docs/hearing.md), [roadmap](docs/roadmap.md) | |
+| [`android`](android) | Phone app: face, voice commands (English and Turkish), watch, alerts, camera, sleep, and the mind (Claude) | Builds, runs on an emulator; not tried with a robot yet |
+| [`docs`](docs) | [Senses, sleep and thinking](docs/senses.md), [parts to buy](docs/bill-of-materials.md), [wiring](docs/wiring.md), [assembly and first start](docs/assembly.md), [power](docs/power-and-charging.md), [Bluetooth messages](docs/protocol.md), [hearing](docs/hearing.md), [roadmap](docs/roadmap.md) | |
 | [`hardware/archive`](hardware/archive) | Previous bodies | Superseded, do not print |
 
-Not there yet: waist and arms in the app, finding toys by camera, finding the charging dock and switching it on, and the fixed water and stove sensors.
+Not there yet: finding the charging dock and switching it on, and the fixed water and stove sensors.
 
 ## Building one
 
@@ -43,4 +45,4 @@ Issues and pull requests are welcome, in English please. Never commit API keys, 
 ## Credits and licence
 
 Inspired by [AYproject/XIAO-Robot-Lab](https://github.com/AYproject/XIAO-Robot-Lab). The code here is our own.
-No licence has been chosen yet. The sound model is Google's YAMNet, Apache 2.0.
+No licence has been chosen yet. The sound model YAMNet and the picture model EfficientDet-Lite0 are Google's, Apache 2.0.

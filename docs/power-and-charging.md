@@ -6,7 +6,8 @@ The loads are estimates for a robot of about 2.4 kg and will be measured once th
 |---|---|
 | Driving, hard floor | ~15 W |
 | Driving, thin carpet | ~18 W |
-| Watching (parked, listening) | ~4 W |
+| Resting: the board watches, the phone sleeps | ~1.2 W |
+| Awake, camera on | ~6 W |
 | Peak (motors stalled, servos loaded) | ~84 W, 7.5 A |
 | Extra while the arms move | ~10 W, up to ~87 W if every servo is blocked; never together with driving |
 | Charging the phone | ~3 W on average, 10 W at most |
@@ -14,7 +15,7 @@ The loads are estimates for a robot of about 2.4 kg and will be measured once th
 ## Choice: LiFePO4 4S, 26650 cells, 3.2 Ah (12.8 V, 41 Wh)
 
 - About 104 x 65 x 27 mm with four cells side by side, ~350 g plus the protection board
-- With 80 % usable: ~1.9 h driving, ~1.6 h on carpet, ~4.5 h watching while it also keeps the phone charged
+- With 80 % usable: ~1.9 h driving, ~1.6 h on carpet, ~27 h resting, ~5 h awake with the camera on. How the two mix: [senses](senses.md)
 - 4S LiFePO4 BMS rated for at least 10 A, plus a 10 A fuse
 - Heavier than LiPo but thermally more stable; chosen because the robot should charge unattended on a dock
 - A full pack can reach 14.6 V, so two DRV8871 drivers replace the TB6612FNG

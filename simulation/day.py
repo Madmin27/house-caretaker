@@ -21,6 +21,8 @@ def think(n, cached=True):
     for k in range(n): c += cent((FIXED * READ if k else 0) + (old * READ + step * WRITE if cached else (min(k, 3) * PICTURE + k * (REPORT + WORDS) + step) * IN) + WORDS * OUT); old += step
     return c
 
+minute = cent(FIXED * READ + (PICTURE + REPORT + WORDS) * IN + WORDS * OUT)      # one picture a minute, instructions always in the cache
+
 # ---------------------------------------------------------------- an ordinary day
 LOOKS, LOOK_S = 40, 30                                       # times something wakes the phone, seconds awake each time
 PEEKS, THOUGHTS, STEPS, TALKS = 6, 2, 10, 4                   # of these: one-picture questions, thoughts with movement, short conversations
@@ -32,5 +34,5 @@ if __name__ == "__main__":
     print(f"resting {rest:.1f} W, awake {awake:.1f} W, driving {drive:.0f} W; the instructions are about {FIXED:.0f} tokens")
     print(f"one-picture question {peek:.2f} cents | thought with 3 steps {think(3):.1f}, 10 steps {think(10):.1f} (without the cache {think(10, False):.1f}), 40 steps {think(40):.0f} ({think(40, False):.0f})")
     print(f"{'':34}{'Wh a day':>10}{'hours on a charge':>20}{'cents a day':>14}")
-    for n, w, m in (("always awake, a thought a minute", always, 1440 * think(1)), ("always awake, thinks when needed", always, money), ("sleeps, looks first, then thinks", wh, money)): print(f"{n:34}{w:10.0f}{USABLE / w * 24:20.0f}{m:14.0f}")
+    for n, w, m in (("always awake, a thought a minute", always, 1440 * minute), ("always awake, thinks when needed", always, money), ("sleeps, looks first, then thinks", wh, money)): print(f"{n:34}{w:10.0f}{USABLE / w * 24:20.0f}{m:14.0f}")
     print("resting, largest first:", ", ".join(f"{k} {v:.2f}" for k, v in sorted(BOARD_REST.items(), key=lambda q: -q[1])), f"phone {PHONE_ASLEEP:.2f}")

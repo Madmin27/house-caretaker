@@ -31,14 +31,16 @@ charging feet ── bridge of 4 x SS54 ──┴── LiFePO4 charger (14.2 V,
 | 4, 5 | Left DRV8871 IN1, IN2 | |
 | 6, 7 | Right DRV8871 IN1, IN2 | |
 | 8 | Tilt servo signal | |
-| 10, 11 | SDA, SCL | Three VL53L0X and the IMU, all on 3.3 V |
+| 10, 11 | SDA, SCL | Three VL53L0X, the IMU and the PMSA003I. All on 3.3 V except the PMSA003I: **5 V** supply, its signals are 3.3 V |
 | 41, 42 | SDA, SCL of the PCA9685 (0x40) | Its own bus: a fault in the waist cable must not blind the stair sensors |
 | 9 | OE of the PCA9685 (servos off) | 2.2 kΩ from OE to 3.3 V **on the servo board**: a reset, a broken wire or a sleeping ESP32 then switches all servos off |
 | 12, 13, 14 | XSHUT front, left stair, right stair | |
 | 15, 16 | Left encoder A, B | Encoder supply 3.3 V |
 | 17, 18 | Right encoder A, B | Encoder supply 3.3 V |
 | 39, 40 | Left and right charging foot servo, signal | Servos on the 5 V of the lower body |
-| 47, 48, 38 | INMP441 SCK, WS, SD | 3.3 V; L/R to ground. Some boards have their own RGB LED on 38 or 48: leave its solder bridge open |
+| 3, 19, 20 | AM312 movement sensors: left, right, behind | 3.3 V. 19 and 20 are the native USB pins: use the other USB socket (UART) for the computer |
+| 46 | Gate of a 2N7000; source to ground, drain to SET of the PMSA003I | High = the dust sensor sleeps. No pull-up on this pin, it must be low at a start |
+| 47, 48, 38 | Both INMP441: SCK, WS, SD in parallel | 3.3 V; L/R of the **left** one to ground, of the **right** one to 3.3 V. Some boards have their own RGB LED on 38 or 48: leave its solder bridge open |
 | 35, 36, 37 | Nothing | Used by the PSRAM of the N16R8 |
 | 21 | WS2812 data | 330 Ω in series; a 74AHCT125 as 3.3 → 5 V shifter if the colours flicker |
 
