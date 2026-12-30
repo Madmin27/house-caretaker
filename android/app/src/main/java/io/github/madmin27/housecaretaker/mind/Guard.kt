@@ -4,7 +4,9 @@ package io.github.madmin27.housecaretaker.mind
 enum class Step { SLEEP, LISTEN, ASK, TELL, THINK }
 
 /** What the phone itself saw in the first seconds after waking up. */
-data class Sight(val person: Boolean = false, val near: Boolean = false, val moving: Boolean = false, val dark: Boolean = false)
+data class Sight(val person: Boolean = false, val near: Boolean = false, val moving: Boolean = false, val dark: Boolean = false) {
+    override fun toString() = (if (person) if (near) "a person close by" else "a person" else if (moving) "something moves, no person" else "nobody") + if (dark) ", dark" else ""
+}
 
 /** Most things that wake the robot are ordinary life. Only what the phone cannot explain goes to Claude. */
 object Triage {

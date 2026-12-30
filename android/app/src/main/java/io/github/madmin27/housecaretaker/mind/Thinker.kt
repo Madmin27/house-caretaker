@@ -128,7 +128,7 @@ class Thinker(
                 if (bearing != null) { withTimeoutOrNull(6000) { if (link.state.value?.upperReady == false && o.mindDrives) link.state.first { it?.upperReady != false }; body.glanceTo(bearing) } }
                 val seen = if (Triage.obvious(w)) Sight() else watch()
                 val step = Triage.decide(w, seen, o.away)
-                if (!Triage.obvious(w)) note("- ${w.name.lowercase()}: $seen, ${step.name.lowercase()}")
+                if (!Triage.obvious(w)) note("- woken by ${w.name.lowercase()}: $seen. " + when (step) { Step.SLEEP -> "Nothing to do"; Step.LISTEN -> "I listen"; Step.TELL -> "The owner must know"; Step.ASK -> "I ask Claude"; Step.THINK -> "I think" })
                 Log.i("Thinker", "woken by $w, $step")
                 when (step) {
                     Step.SLEEP -> Unit
