@@ -81,7 +81,7 @@ Claude gets the picture, a short report of all senses and the tools in [`tools.j
 - Three models, from cheap to strong. **Haiku** answers one-picture questions and talks. **Sonnet** takes over when an exact point in the picture is needed (driving to a thing, picking up), when there is danger, or when nobody is at home. **Opus** only when asked for help with a hard problem.
 - An API key is needed. An app may not log in with a Claude subscription, but [Max, Ultra and Team plans include monthly API credits](https://platform.claude.com/docs/en/about-claude/api-credits-for-subscribers) that work with a key of the linked Console organization.
 - The board keeps the last word: stairs, obstacles, a stuck wheel and the arms are checked there, whatever Claude wants.
-- [Film of a simulated run](images/mind.mp4): it finds a puddle, tells the owner, then puts two toys into a box, misses once and tries again. Claude Opus 5.6 chose every step and saw only the robot's camera. The steps were passed on by hand; the app's own connection to Claude has not been tried yet.
+- [Film of a simulated run](images/mind.mp4): woken by a falling ball, it puts the ball into a box at the second try, finds a puddle and tells the owner. The falling ball and the direction of its sound are staged. Claude Opus 5.6 chose every step and saw only the robot's camera. The steps were passed on by hand; the app's own connection to Claude has not been tried yet.
 
 ## Privacy
 
