@@ -26,13 +26,14 @@ when the phone cannot explain it. See [senses, sleep and thinking](docs/senses.m
 | [`simulation`](simulation) | Physics simulation driven by the real firmware logic, with household scenarios | All scenarios pass |
 | [`firmware`](firmware) | ESP32-S3 controller: motors, sensors, waist and arms, safety, Bluetooth | Builds, simulation tests pass; not run on a board yet |
 | [`android`](android) | Phone app: face, voice commands (English and Turkish), watch, alerts, camera, sleep, and the mind (Claude) | Builds, runs on an emulator; not tried with a robot yet |
-| [`docs`](docs) | [Senses, sleep and thinking](docs/senses.md), [parts to buy](docs/bill-of-materials.md), [wiring](docs/wiring.md), [assembly and first start](docs/assembly.md), [power](docs/power-and-charging.md), [Bluetooth messages](docs/protocol.md), [hearing](docs/hearing.md), [roadmap](docs/roadmap.md) | |
+| [`docs`](docs) | [Senses, sleep and thinking](docs/senses.md), [parts to buy](docs/bill-of-materials.md), [wiring](docs/wiring.md), [assembly and first start](docs/assembly.md), [test chassis](docs/test-chassis.md), [power](docs/power-and-charging.md), [Bluetooth messages](docs/protocol.md), [hearing](docs/hearing.md), [roadmap](docs/roadmap.md) | |
 | [`hardware/archive`](hardware/archive) | Previous bodies | Superseded, do not print |
 
 Not there yet: finding the charging dock and switching it on, and the fixed water and stove sensors.
 
 ## Building one
 
+0. Optional, and what we do first: try everything on a bought [test chassis](docs/test-chassis.md).
 1. Buy the [parts](docs/bill-of-materials.md) and print one [phone holder](hardware/v0.4#phone-holder) first, to check your printer and your phone.
 2. Print the rest, then follow [assembly and first start](docs/assembly.md) and [wiring](docs/wiring.md).
 3. Download `robot-firmware` and `robot-apk` from the latest **Build firmware** and **Build APK** runs in GitHub Actions

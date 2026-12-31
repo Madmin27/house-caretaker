@@ -8,6 +8,8 @@
 | `lib/core/ears.h` | Hearing: from samples to the input of the sound model, and from its answers to events |
 | `src/listen.cpp` | Microphone and Google's sound model, see [hearing](../docs/hearing.md) |
 | `models/` | The model, 4 MB, Apache 2.0 |
+| `lib/core/busservo.h`, `probe.h`, `bench.h` | [Test chassis](../docs/test-chassis.md): bus servos as wheels, measuring them, the setup page's logic |
+| `src/setup.cpp`, `page.h` | Test chassis: servo wire and setup page |
 | `src/main.cpp` | Motors, encoders, sensors, lights and Bluetooth |
 | `src/pins.h` | [Wiring](../docs/wiring.md) and calibration |
 | `test/` | Tests with a simulated robot and synthetic sounds |
@@ -15,6 +17,7 @@
 ```sh
 g++ -std=c++17 -I lib/core test/test_core.cpp -o /tmp/test_core && /tmp/test_core
 g++ -std=c++17 -O2 -I lib/core test/test_ears.cpp -o /tmp/test_ears && /tmp/test_ears
+g++ -std=c++17 -I lib/core test/test_servos.cpp -o /tmp/test_servos && /tmp/test_servos
 pip install platformio                                  # the first build fetches TensorFlow Lite Micro
 pio run -t upload && pio device monitor
 ```
