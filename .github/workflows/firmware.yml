@@ -64,6 +64,7 @@ jobs:
             cp out/$e-first-time.bin /tmp/flash.bin; truncate -s 16M /tmp/flash.bin
             timeout 40 /tmp/qemu/bin/qemu-system-xtensa -nographic -machine esp32s3 -m 8M -global driver=ssi_psram,property=is_octal,value=true \
               -drive file=/tmp/flash.bin,if=mtd,format=raw -serial file:/tmp/$e.log -monitor none < /dev/null || true
-            echo "=== $e"; head -c 6000 /tmp/$e.log
+            echo "=== $e"; sed '/^Rebooting/q' /tmp/$e.log
           done
-          grep -q "Test chassis" /tmp/chassis.log
+          grep -q "Test chassis: servo wire" /tmp/chassis.log
+          # The emulator has no light, PWM, sound or radio hardware: both stop there. This only proves that the files start and that the memory is laid out well.
