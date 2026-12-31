@@ -9,11 +9,14 @@ It drives around, over door sills and carpets, talks, stops at obstacles and sta
 to your own phone. The board keeps watch while the phone sleeps; when something happens the phone wakes up and looks, and Claude decides what to do
 when the phone cannot explain it. See [senses, sleep and thinking](docs/senses.md). Where it is going: see the [roadmap](docs/roadmap.md).
 
-[![Physics simulation](docs/images/simulation.webp)](docs/images/simulation.mp4)
+[<img src="docs/images/mind.jpg" width="540" alt="The robot picks up a ball; below, what its camera sees and what Claude thinks">](docs/images/mind.mp4)
 
-[Watch the physics simulation](docs/images/simulation.mp4) (53 s): it picks up two toys, stops at the stairs and in front of the sofa. The movements come from the real firmware logic, the route is scripted.
+[Watch the film of v0.6](docs/images/mind.mp4) (70 s, physics simulation): the phone sleeps, a ball falls off the table, the board hears it and wakes the phone. From there Claude chooses every step and sees only the robot's camera.
+
+[![Older physics simulation](docs/images/simulation.webp)](docs/images/simulation.mp4)
+
+[Older film](docs/images/simulation.mp4) (53 s): it picks up two toys, stops at the stairs and in front of the sofa. The movements come from the real firmware logic, the route is scripted.
 [Second video](docs/images/floor.mp4) (39 s): a 15 mm door sill, a 12 mm carpet and the charging dock.
-[Third video](docs/images/mind.mp4) (2 min): nothing is scripted. Claude sees through the robot's camera, reports a puddle and tidies up two toys.
 
 > **Nothing has been printed, wired or driven yet.** The body is checked in CAD, the firmware in a simulation, the app on an emulator.
 > This robot is not a safety device. It does not replace certified smoke, gas or CO detectors, or a baby monitor.

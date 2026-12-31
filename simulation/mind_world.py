@@ -16,8 +16,8 @@ FOVY = 54.; W_, H_ = 640, 480
 def box(x, y, z, a, b, c, rgba, extra=""): return f'<geom type="box" pos="{x} {y} {z}" size="{a} {b} {c}" rgba="{rgba}" group="0" {extra}/>'
 def open_box(x, y, a=.15, b=.12, h=.045, rgba=".95 .75 .15 1"):
     t = .004; return box(x, y, .009, a, b, t, rgba) + "".join(box(x + s * a, y, h, t, b, h, rgba) + box(x, y + s * b, h, a, t, h, rgba) for s in (1, -1))
-def room(seed):
-    """Walls and furniture stand still; the toys, the toy box and a puddle lie somewhere else for every seed."""
+def room(seed, falling=False):
+    """Walls and furniture stand still; the toys, the toy box and a puddle lie somewhere else for every seed. falling: the ball lies at the edge of the table."""
     r = np.random.default_rng(seed); wall, wood, cloth = ".90 .88 .82 1", ".45 .30 .18 1", ".35 .42 .55 1"
     g = FLOOR + "".join(box(x, y, .6, a, b, .6, wall) for x, y, a, b in ((2., -1., .03, 2.), (-2., -1., .03, 2.), (0, 1., 2., .03), (0, -3., 2., .03)))
     g += box(1.55, -1.2, .16, .38, .75, .10, cloth) + box(1.83, -1.2, .35, .1, .75, .28, cloth) + "".join(box(1.55, -1.2 + s * .8, .22, .38, .07, .2, cloth) for s in (1, -1))          # sofa
@@ -31,7 +31,9 @@ def room(seed):
             p = free()
             if far(p, used, d) and not (abs(p[0] + 1.35) < .6 and abs(p[1] + 2.2) < .5): used.append(p); return p
     b, c, k = spot(.7), spot(.55), spot(.55); z = .012
-    g += open_box(*b) + toy("cube", (*c, .014 + z), .014, .02, ".10 .35 .90 1", yaw=float(r.uniform(0, 90))) + toy("ball", (*k, .018 + z), .018, .015, ".90 .15 .15 1", "sphere", "1 .02 .0006")
+    if falling: k = np.array([-1.0 + r.uniform(-.05, .05), -1.862]); high = .44
+    else: high = z
+    g += open_box(*b) + toy("cube", (*c, .014 + z), .014, .02, ".10 .35 .90 1", yaw=float(r.uniform(0, 90))) + toy("ball", (*k, .018 + high), .018, .015, ".90 .15 .15 1", "sphere", "1 .02 .0006")
     w = np.array([-1.25 + r.uniform(-.1, .1), .45 + r.uniform(-.15, .1)]); g += f'<geom type="ellipsoid" pos="{w[0]} {w[1]} .0005" size=".22 .16 .0012" rgba=".45 .65 .85 .75" group="0" contype="0" conaffinity="0"/>'
     return g, dict(box=b, cube=c, ball=k, puddle=w)
 
@@ -45,10 +47,20 @@ def floor_point(x, y, pan, tilt, height=0., pitch=None, roll=0., k=BODY, fovy=FO
     d = (k["tiltHeight"] + k["cameraForward"] * np.sin(t) + k["cameraUp"] * np.cos(t) - height) / -up; a, b = k["cameraForward"] * np.cos(t) - k["cameraUp"] * np.sin(t) + d * ahead, -k["cameraSide"] + d * left
     return float(a * np.cos(p) - b * np.sin(p) - k["waistBehind"]), float(a * np.sin(p) + b * np.cos(p))
 class World:
-    def __init__(w, out, seed=0, language="English", request=None):
-        w.out = out; os.makedirs(out, exist_ok=True); g, w.truth = room(seed); w.s = s = Robot(scene=g); s.start(0, 0); s.wake(); w.cam = None; w.n = 0; w.pan = w.tilt = 0
+    def __init__(w, out, seed=0, language="English", request=None, falling=False):
+        w.out = out; os.makedirs(out, exist_ok=True); w.falling = falling; g, w.truth = room(seed, falling); w.s = s = Robot(scene=g); s.start(0, 0); falling or s.wake(); w.cam = None; w.n = 0; w.pan = w.tilt = 0
         w.notes = []; w.next_note = 1; w.x = w.y = 0.; w.yaw = 0.; w.log = []; w.track = []; w.language = language; w.last = s.pos(); w.wheels = [s.wheel(n) for n in "lr"]; w.request = request; w.seed = seed; w.done = False; w.holding = {}
         s.each = w.record; w.opt = mujoco.MjvOption(); w.opt.geomgroup[:] = [1, 1, 0, 0, 0, 0]; w.opt.sitegroup[:] = 0; w.rng = np.random.default_rng(seed + 100)
+    def night_watch(w):
+        """The phone sleeps, the board listens. The ball rolls off the table; the board reports the direction of the bang, and the app turns the waist there
+        (Thinker.kt, BoardSound.SOUND). Which direction the microphones would give is worked out from the place of the bang, with an error of a few degrees."""
+        s = w.s; s.alive = False; s.send(13); s.run(3.); j = s.m.body("ball").jntadr[0]; v, q = s.m.jnt_dofadr[j], s.m.jnt_qposadr[j]
+        t0 = s.t; w.log.append(dict(t=0., thought="", name="asleep", input={})); s.d.qvel[v + 1] = .28; s.d.qvel[v] = .06
+        s.until(lambda k: k.d.qpos[q + 2] < .03, 4); w.log[-1].update(result="", picture=None, end=s.t); x, y, yaw = s.pos(); b = s.d.qpos[q:q + 2]
+        turn = np.degrees(np.angle(np.exp(1j * (np.arctan2(b[1] - y, b[0] - x) + np.pi / 2 - yaw)))) + w.rng.normal(0, 4); bearing = int(np.clip(turn, -80, 80))
+        t = s.t; w.log.append(dict(t=t, thought="", name="heard", input=dict(bearing=bearing))); s.run(.7); s.alive = True; s.run(.3); s.wake(); s.waist(bearing); w.pan = bearing; s.run(.4); pic = w.picture()
+        w.log[-1].update(result="", picture=pic, end=s.t); w.save()
+        return f"You heard a sudden sound {'on your left' if bearing > 15 else 'on your right' if bearing < -15 else 'in front of you'} ({bearing} deg). Your waist has turned there if it could. A sound from behind can seem to come from in front.", pic
     def record(w, q):
         if q.ticks % 2 == 0: w.track.append((q.t, q.d.qpos.astype(np.float32).copy()))
         p = q.pos(); turned = float(np.angle(np.exp(1j * (p[2] - w.last[2])))) * 1.004; w.last = p; wh = [q.wheel(n) for n in "lr"]; way = sum(a - b for a, b in zip(wh, w.wheels)) / 2 * B.RW / 1000; w.wheels = wh
@@ -73,11 +85,11 @@ class World:
         s = w.s; msg = []
         if abs(w.pan) > 0: s.waist(0); w.pan = 0
         if abs(turn) >= 1:
-            a = s.pos()[2]; s.move(0, turn); got = np.degrees(np.angle(np.exp(1j * (s.pos()[2] - a - np.radians(turn))))) + turn; msg.append(f"turned {got:.0f} of {turn:.0f} deg")
+            a = s.pos()[2]; s.move(0, turn); s.run(.2); got = np.degrees(np.angle(np.exp(1j * (s.pos()[2] - a - np.radians(turn))))) + turn; msg.append(f"turned {got:.0f} of {turn:.0f} deg")
             if abs(got - turn) > 5: return msg[0] + ", then something held a wheel, so you did not drive. There may be a thing right beside you: back off first"      # never drive in a direction nobody chose
         if abs(mm) >= 5:
             x, y, _ = s.pos(); done = 0; ok = True
-            ok = s.move(int(round(mm))); x2, y2, _ = s.pos(); got = np.hypot(x2 - x, y2 - y) * 1000; msg.append(f"drove {got / 10:.0f} of {abs(mm) / 10:.0f} cm" + (" backwards" if mm < 0 else "") + ("" if ok else ", then the board stopped you: " + ("a drop ahead" if s.flag("Cliff") else "an obstacle" if s.flag("ObstacleStop") else f"fault {s.st[2]}" if s.st[2] else "you may not drive further back without having seen the way" if s.flag("ReverseLimit") else "something held the wheels")))
+            ok = s.move(int(round(mm))); s.run(.15); x2, y2, _ = s.pos(); got = np.hypot(x2 - x, y2 - y) * 1000; msg.append(f"drove {got / 10:.0f} of {abs(mm) / 10:.0f} cm" + (" backwards" if mm < 0 else "") + ("" if ok else ", then the board stopped you: " + ("a drop ahead" if s.flag("Cliff") else "an obstacle" if s.flag("ObstacleStop") else f"fault {s.st[2]}" if s.st[2] else "you may not drive further back without having seen the way" if s.flag("ReverseLimit") else "something held the wheels")))
         return ", ".join(msg) or "stayed where you are"
     def reach(w, p, up, sg, side, a):
         """The thing lies at p. Drives beside it, aims with the waist and uses the hand."""
@@ -93,8 +105,9 @@ class World:
             c, n = np.cos(h0), np.sin(h0); X, Y = (w.x - x0) * 1000, (w.y - y0) * 1000; gx, gy = c * p[0] - n * p[1] - X, n * p[0] + c * p[1] - Y; c, n = np.cos(w.yaw), np.sin(w.yaw); return c * gx + n * gy, sg * (-n * gx + c * gy)
         for _ in range(3):
             q = rest(); reach_ = np.hypot(fw, S); a0 = np.degrees(np.arctan2(fw, S)); pan = float(np.clip(a0 - np.degrees(np.arccos(np.clip(q[1] / reach_, -1, 1))), 8, a0)) if up else 50.; more = float(q[0] - hand(pan)[0])
-            if abs(more) > 5 and s.st[2] == 0 and _ < 2: s.move(int(round(more)))
+            if abs(more) > 5 and s.st[2] == 0 and _ < 2: s.move(int(round(more))); s.run(.15)      # the app waits as well: a rolling wheel has not been counted yet
         if abs(more) > (25 if up else 45): return r + "; did not get there, so the arm stayed as it is"
+        if up and abs(q[1] - hand(pan)[1]) > 15: return r + "; you came past too far to the side, so the arm stayed as it is: drive back a little and point at it again"
         w.pan = int(round(sg * pan)); name = a.get("side", "left"); ok = s.waist(w.pan) and s.arm(side, LIFT) and (not up or s.hand(side, 100)) and s.arm(side, REACH if up else DROP)
         if not ok: return r + "; the board refused the arm"
         if up: s.hand(side, percent(a.get("width", 3) * 10)); s.arm(side, LIFT); w.holding[name] = 1; w.tilt = -10; s.head(-10); s.run(.4); return r + "; lowered the hand, closed it and lifted it"
@@ -130,15 +143,15 @@ class World:
         still = name in ("say", "tell_owner", "remember", "forget", "think_harder", "rest", "ask"); return r or "done", None if still else w.picture(big)
     def step(w, name, a, thought=""):
         t = w.s.t; w.log.append(dict(t=t, thought=thought, name=name, input=a)); r, pic = w.tool(name, a); w.log[-1].update(result=r, picture=pic, end=w.s.t); w.save(); return r, pic
-    def save(w): pickle.dump(dict(seed=w.seed, log=w.log, track=w.track, request=w.request, truth=w.truth), open(os.path.join(w.out, "run.pkl"), "wb"))
+    def save(w): pickle.dump(dict(seed=w.seed, falling=w.falling, log=w.log, track=w.track, request=w.request, truth=w.truth), open(os.path.join(w.out, "run.pkl"), "wb"))
 
-def serve(port, out, seed):
+def serve(port, out, seed, falling=False):
     from http.server import BaseHTTPRequestHandler, HTTPServer
-    w = World(out, seed)
+    w = World(out, seed, falling=falling)
     class H(BaseHTTPRequestHandler):
         def do_POST(h):
             q = json.loads(h.rfile.read(int(h.headers["Content-Length"]))); 
-            if q["name"] == "start": w.request = q["input"].get("request"); r, pic = "", w.picture()
+            if q["name"] == "start": w.request = q["input"].get("request"); r, pic = w.night_watch() if falling else ("", w.picture())
             else: r, pic = w.step(q["name"], q.get("input", {}), q.get("thought", ""))
             b = json.dumps(dict(result=r, picture=pic, report=w.report() if pic else None)).encode(); h.send_response(200); h.end_headers(); h.wfile.write(b)
         def log_message(h, *a): pass
@@ -187,4 +200,4 @@ if __name__ == "__main__":
         n = os.cpu_count(); p = [f"{sys.argv[3]}.{i}.mp4" for i in range(n)]; k = [subprocess.Popen([sys.executable, __file__, "part", sys.argv[2], f, str(i), str(n)]) for i, f in enumerate(p)]; assert not any(j.wait() for j in k)
         open(p[0] + ".txt", "w").write("".join(f"file '{os.path.abspath(f)}'\n" for f in p)); subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", p[0] + ".txt", "-c", "copy", "-movflags", "+faststart", sys.argv[3]], check=True); [os.remove(f) for f in p + [p[0] + ".txt"]]
     elif sys.argv[1] == "part": film(sys.argv[2], sys.argv[3], (), int(sys.argv[4]), int(sys.argv[5]))
-    if sys.argv[1] == "serve": serve(int(sys.argv[2]), sys.argv[3], int(sys.argv[4]) if len(sys.argv) > 4 else 0)
+    if sys.argv[1] == "serve": serve(int(sys.argv[2]), sys.argv[3], int(sys.argv[4]) if len(sys.argv) > 4 else 0, "falling" in sys.argv)

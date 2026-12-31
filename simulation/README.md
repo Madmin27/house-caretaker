@@ -13,7 +13,8 @@ driven by the **unchanged decision code of the board** (`firmware/lib/core`), wh
 | `core_api.cpp`, `robot_sim.py` | Connect the board's code and the physics; commands such as `waist`, `arm`, `hand`, `move` |
 | `scenarios.py` | Household situations: stairs at every angle, door sills, carpets, the charging dock, lost link, blocked arm, a child pulling, low battery, picking up random toys |
 | `film.py` | The video |
-| `mind_world.py` | A room for the mind: the same tools as the app, answers with the picture of the robot's camera. Records a run and [films it](../docs/images/mind.mp4) |
+| `mind_world.py` | A room for the mind: the same tools as the app, answers with the picture of the robot's camera. Records a run and films it plainly |
+| `film_v06.py` | Cuts such a run into the [film on the front page](../docs/images/mind.mp4) |
 | `day.py` | Battery and money of an ordinary day, as plain sums |
 | `film_floor.py` | [Sills, carpet and charging dock](../docs/images/floor.mp4), 39 s |
 
