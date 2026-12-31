@@ -34,6 +34,7 @@ static void bodyBegin() {
     Serial.begin(115200);
     pinMode(PIN_BOOT, INPUT_PULLUP);
     calibrationLoad(calibration);
+    Serial.printf("Test chassis: servo wire %s\n", bus.error == BusError::NoEcho ? "does not answer, check the two 1 kOhm resistors" : "works");
 }
 static void bodyRead(Inputs& in) {
     static uint32_t quiet = 0;

@@ -54,3 +54,16 @@ jobs:
           path: firmware/out/*.bin
           if-no-files-found: error
           retention-days: 90
+      - name: Start it in an emulator
+        working-directory: firmware
+        run: |
+          sudo apt-get install -y -q libsdl2-2.0-0 libslirp0 libpixman-1-0 > /dev/null
+          URL=$(curl -s https://api.github.com/repos/espressif/qemu/releases | grep -o 'https://[^"]*qemu-xtensa-softmmu-[^"]*x86_64-linux-gnu.tar.xz' | head -1)
+          echo "$URL"; curl -sL "$URL" | tar xJ -C /tmp
+          for e in robot chassis; do
+            cp out/$e-first-time.bin /tmp/flash.bin; truncate -s 16M /tmp/flash.bin
+            timeout 40 /tmp/qemu/bin/qemu-system-xtensa -nographic -machine esp32s3 -m 8M -global driver=ssi_psram,property=is_octal,value=true \
+              -drive file=/tmp/flash.bin,if=mtd,format=raw -serial file:/tmp/$e.log -monitor none < /dev/null || true
+            echo "=== $e"; head -c 6000 /tmp/$e.log
+          done
+          grep -q "Test chassis" /tmp/chassis.log
