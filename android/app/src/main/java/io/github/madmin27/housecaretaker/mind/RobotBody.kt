@@ -116,15 +116,16 @@ class RobotBody(
         if (way == null || way.drive < -290) return "too close: drive back a little and point at it again"
         val x = place.x; val y = place.y; val h = place.heading
         val r = drive(way.turn, way.drive); if (!r.complete) return r.text
-        var left = 0.0; var angle = DROP_PAN
+        var left = 0.0; var off = 0.0; var angle = DROP_PAN
         for (n in 0..2) {                                                            // where the thing is now, from what wheels and gyro say
             val dx = (place.x - x) * 1000; val dy = (place.y - y) * 1000
             val q = floor.moved(s, dx * kotlin.math.cos(h) + dy * kotlin.math.sin(h), -dx * kotlin.math.sin(h) + dy * kotlin.math.cos(h), place.heading - h)
             if (up) angle = floor.aim(sign * q.left, forward)
-            left = q.ahead - floor.hand(angle, forward).ahead
+            left = q.ahead - floor.hand(angle, forward).ahead; off = sign * q.left - floor.hand(angle, forward).left
             if (abs(left) > 5 && n < 2 && state?.fault == Fault.NONE) { move(Command.Go(left.roundToInt().coerceIn(-100, 100))); delay(150) }
         }
         if (abs(left) > if (up) 25 else 45) return r.text + "; did not get there, so the arm stayed as it is"
+        if (up && abs(off) > 15) return r.text + "; you came past too far to the side, so the arm stayed as it is: drive back a little and point at it again"
         val ok = waist((sign * angle).roundToInt()) && upper(Command.Arm(side, Pose.LIFT)) && (!up || upper(Command.Hand(side, 100))) && upper(Command.Arm(side, if (up) Pose.REACH else Pose.DROP))
         if (!ok) return r.text + "; the board refused the arm"
         if (up) {
