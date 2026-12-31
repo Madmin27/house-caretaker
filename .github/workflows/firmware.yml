@@ -23,6 +23,7 @@ jobs:
         run: |
           g++ -std=c++17 -Wall -Wextra -Werror -I lib/core test/test_core.cpp -o /tmp/test_core && /tmp/test_core
           g++ -std=c++17 -O2 -Wall -Wextra -Werror -I lib/core test/test_ears.cpp -o /tmp/test_ears && /tmp/test_ears
+          g++ -std=c++17 -Wall -Wextra -Werror -I lib/core test/test_servos.cpp -o /tmp/test_servos && /tmp/test_servos
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -35,16 +36,21 @@ jobs:
         run: |
           pip install "platformio==6.1.*"
           pio run
-      - name: Libraries in use
-        if: always()
+      - name: One file to flash at address 0
         working-directory: firmware
-        run: ls -l .pio/build/robot/*.bin || true
+        run: |
+          pip install "esptool==4.8.*"
+          BOOT_APP=$(find ~/.platformio/packages/framework-arduinoespressif32 -name boot_app0.bin | head -1)
+          mkdir -p out
+          for e in robot chassis; do
+            esptool.py --chip esp32s3 merge_bin --flash_mode dio --flash_freq 80m --flash_size 16MB -o out/$e-first-time.bin \
+              0x0 .pio/build/$e/bootloader.bin 0x8000 .pio/build/$e/partitions.bin 0xe000 "$BOOT_APP" 0x10000 .pio/build/$e/firmware.bin
+            cp .pio/build/$e/firmware.bin out/$e-update-0x10000.bin
+          done
+          ls -l out
       - uses: actions/upload-artifact@v4
         with:
           name: robot-firmware
-          path: |
-            firmware/.pio/build/robot/firmware.bin
-            firmware/.pio/build/robot/bootloader.bin
-            firmware/.pio/build/robot/partitions.bin
+          path: firmware/out/*.bin
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 90

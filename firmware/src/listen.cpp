@@ -24,6 +24,7 @@ static QueueHandle_t events;
 static volatile bool ready = false;
 static volatile int16_t lastBearing = hc::NO_BEARING;
 static volatile uint32_t lastBearingAt = 0;
+static volatile float loud[2] = {0, 0};
 
 static void* psram(size_t n) { return heap_caps_aligned_alloc(16, n, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT); }
 
@@ -39,6 +40,7 @@ static void captureTask(void*) {
         for (size_t i = 0; i < n; i++) pcm[i] = int16_t(constrain(raw[i] >> MICROPHONE_SHIFT, -32768, 32767));
         for (size_t i = 0; i + 1 < n; i += 2) {
             if (MICROPHONES_SWAPPED) std::swap(pcm[i], pcm[i + 1]);
+            for (int k = 0; k < 2; k++) if (const float a = std::abs(pcm[i + k]) / 32768.f; a > loud[k]) loud[k] = a;
             if (where.feed(pcm[i] / 32768.f, pcm[i + 1] / 32768.f)) { lastBearing = where.bearing(); lastBearingAt = millis(); const Listened h{hc::Heard::Sound, int16_t(where.bearing())}; xQueueSend(events, &h, 0); }
         }
         xStreamBufferSend(stream, pcm, n * sizeof pcm[0], 0);
@@ -105,4 +107,5 @@ Listened listenPoll() {
     if (events) xQueueReceive(events, &h, 0);
     return h;
 }
+void listenLevels(float out[2]) { for (int k = 0; k < 2; k++) { out[k] = loud[k]; loud[k] = 0; } }
 bool listenReady() { return ready; }

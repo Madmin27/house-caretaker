@@ -28,12 +28,41 @@ struct Config {
     // wheel controller, volts per m/s
     float kff = 22.f, kp = 20.f, ki = 60.f, deadVolts = 0.8f, maxVolts = 12.f;
     // battery (LiFePO4 4S)
-    float battWarn = 12.4f, battNoDrive = 11.6f, battOff = 10.8f, battPresent = 6.f, battOffTime = 10.f;
+    float battWarn = 12.4f, battNoDrive = 11.6f, battOff = 10.8f, battPresent = 6.f, battOffTime = 10.f, battRecover = 0.6f, supplyMin = 10.f;
+    float battVolts[8] = {10.8f, 11.8f, 12.4f, 12.8f, 13.0f, 13.1f, 13.2f, 13.4f};
+    float battShare[8] = {0.f, 6.f, 12.f, 25.f, 45.f, 65.f, 85.f, 100.f};
     // head
     float headMin = -10.f, headMax = 30.f, headRate = 60.f;
     // driving with something in the hands
     float carrySpeed = 0.10f, carryTurn = 0.8f;
+    bool arms = true, dock = true;                // the test chassis has neither
 };
+
+// What the setup page measures and the board remembers.
+struct Calibration {
+    float wheelMm = 66.f, trackMm = 150.f;        // wheel diameter, distance between the middles of the two tyres
+    float kff = 29.5f, dead = 1.2f;               // volts per m/s, volts before the wheel starts to turn: from the data sheet until measured
+    bool reversed[2] = {false, true};             // left, right: which one is mounted the other way round
+    bool backwards[2] = {false, false};           // the position falls while the motor voltage is positive
+    bool measured = false;                        // kff and dead come from a measurement
+    uint16_t floorMm[2] = {0, 0};                 // what the two stair sensors see on a flat floor; 0 is not measured yet
+};
+
+// The test chassis: a bought acrylic plate, two ST3215-HS servos as wheel motors, two 18650 cells in series.
+inline Config testChassis(const Calibration& k) {
+    Config c;
+    c.wheelRadius = k.wheelMm / 2000.f; c.track = k.trackMm / 1000.f; c.countsPerRev = 4096.f;
+    c.maxSpeed = 0.12f; c.maxTurn = 1.2f; c.creepSpeed = 0.05f; c.reverseSpeed = 0.08f;       // two cells leave little voltage in reserve
+    c.kff = k.kff; c.deadVolts = k.dead; c.kp = 10.f; c.ki = 40.f; c.maxVolts = 8.4f;
+    c.battWarn = 7.0f; c.battNoDrive = 6.7f; c.battOff = 6.4f; c.battPresent = 5.f; c.battRecover = 0.4f; c.supplyMin = 6.f;
+    const float v[8] = {6.4f, 6.8f, 7.0f, 7.2f, 7.4f, 7.6f, 7.9f, 8.3f}, p[8] = {0.f, 5.f, 12.f, 25.f, 45.f, 60.f, 78.f, 100.f};
+    for (int i = 0; i < 8; i++) { c.battVolts[i] = v[i]; c.battShare[i] = p[i]; }
+    c.headMin = c.headMax = 0.f; c.arms = c.dock = false;             // the phone does not tilt
+    const int low = std::min(k.floorMm[0], k.floorMm[1]), high = std::max(k.floorMm[0], k.floorMm[1]);
+    c.cliffMm = low == 0 ? 0 : uint16_t(high + 45);                    // not measured: everything counts as a drop, so the robot does not drive forward
+    c.cliffMinMm = uint16_t(low / 3);
+    return c;
+}
 
 constexpr uint16_t RANGE_CLEAR = 8190;            // VL53L0X value for "nothing in range"
 struct Range { uint16_t mm{0xFFFF}; float age{1e9f}; };
@@ -48,6 +77,7 @@ struct Inputs {
     bool imu{false};
     float yawRate{0.f};                           // rad/s from the gyro, left is positive; its zero error is learned while standing
     float tiltDeg{0.f};                           // angle between the robot and straight up
+    bool wheels{true};                            // false: the wheel motors do not answer
 };
 
 struct Outputs {
@@ -70,9 +100,8 @@ inline int32_t counterDelta(int16_t now, int16_t last) {
 }
 
 // Rough charge estimate. The LiFePO4 curve is flat, so expect +/-15 points in the middle.
-inline uint8_t batteryPercent(float v) {
-    static const float V[] = {10.8f, 11.8f, 12.4f, 12.8f, 13.0f, 13.1f, 13.2f, 13.4f};
-    static const float P[] = {0.f, 6.f, 12.f, 25.f, 45.f, 65.f, 85.f, 100.f};
+inline uint8_t batteryPercent(float v, const Config& c = {}) {
+    const float *V = c.battVolts, *P = c.battShare;
     if (v <= V[0]) return 0;
     for (int i = 1; i < 8; i++)
         if (v < V[i]) return uint8_t(P[i - 1] + (P[i] - P[i - 1]) * (v - V[i - 1]) / (V[i] - V[i - 1]));
@@ -127,11 +156,11 @@ public:
             case Op::ClearFault: state.fault = Fault::None; left_.reset(); right_.reset(); break;
             case Op::Move: startMove(k.a / 1000.f, k.b / 10.f * float(M_PI) / 180.f); break;
             case Op::Rest: stop(); if (upper.parked()) upper.off(); break;
-            case Op::Dock: startDock(k.a == 1); break;
+            case Op::Dock: if (cfg.dock) startDock(k.a == 1); else state.move = MoveState::Aborted; break;
             case Op::Arm: upperCommand(upper.move(k.a, Pose(k.b))); break;
             case Op::Hand: upperCommand(upper.hand(k.a, k.b / 100.f)); break;
             case Op::Waist: upperCommand(upper.turn(k.a)); break;
-            case Op::Upper: upperCommand(k.a == 0 ? (upper.off(), true) : k.a == 1 ? upper.wake() : upper.park()); break;
+            case Op::Upper: upperCommand(k.a == 0 ? (upper.off(), true) : k.a == 1 ? cfg.arms && upper.wake() : upper.park()); break;
         }
     }
 
@@ -156,7 +185,7 @@ public:
             volts_ = volts_ == 0.f ? in.battery : volts_ + (in.battery - volts_) * std::min(1.f, dt / 1.f);
             if (volts_ < cfg.battWarn) flags |= BatteryLow;
             if (volts_ < cfg.battNoDrive) empty_ = true;
-            if (volts_ > cfg.battNoDrive + 0.6f) empty_ = false;
+            if (volts_ > cfg.battNoDrive + cfg.battRecover) empty_ = false;
             offTime_ = (volts_ < cfg.battOff && !in.charging) ? offTime_ + dt : 0.f;
         } else { volts_ = 0.f; offTime_ = 0.f; empty_ = true; flags |= BatteryUnknown; }
         if (empty_) flags |= BatteryEmpty;
@@ -216,7 +245,8 @@ public:
             if (tipTime_ > 0.15f) state.fault = Fault::Tipped;
         }
         if (in.charging) flags |= Charging;
-        const bool off = state.fault != Fault::None || (empty_ && !docking_) || (in.charging && !undocking_ && !docking_);
+        if (!in.wheels) flags |= SensorFault;
+        const bool off = !in.wheels || state.fault != Fault::None || (empty_ && !docking_) || (in.charging && !undocking_ && !docking_);
         if (off) { v = w = 0.f; }
 
         // --- smooth ramps; braking is always quicker than speeding up
@@ -249,7 +279,7 @@ public:
         if (state.move == MoveState::Done) stuck_ = 0;
         if (f != Fault::None && state.fault == Fault::None) state.fault = f;
         if (!off) {
-            const float supply = std::max(volts_, 10.f);
+            const float supply = std::max(volts_, cfg.supplyMin);
             out.left = clampf(ul / supply, -1.f, 1.f); out.right = clampf(ur / supply, -1.f, 1.f);
         } else { v_ = w_ = 0.f; left_.reset(); right_.reset(); }
 
@@ -275,7 +305,7 @@ public:
         const float mv = (left_.speed + right_.speed) / 2.f, mw = (right_.speed - left_.speed) / cfg.track;
         if (std::fabs(mv) > 0.01f || std::fabs(mw) > 0.1f) flags |= Driving;
         state.flags = flags;
-        state.batteryMv = uint16_t(volts_ * 1000.f); state.batteryPct = volts_ == 0.f ? 0 : batteryPercent(volts_);
+        state.batteryMv = uint16_t(volts_ * 1000.f); state.batteryPct = volts_ == 0.f ? 0 : batteryPercent(volts_, cfg);
         state.headDeg = int8_t(std::lround(head_));
         state.frontMm = fresh(in.front) ? in.front.mm : 0xFFFF;
         state.cliffLeftMm = fresh(in.cliffLeft) ? in.cliffLeft.mm : 0xFFFF;

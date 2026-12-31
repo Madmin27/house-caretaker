@@ -9,6 +9,7 @@
 #include <esp_sleep.h>
 #include <esp_task_wdt.h>
 
+#include "board.h"
 #include "listen.h"
 #include "notice.h"
 #include "pins.h"
@@ -18,7 +19,33 @@ using namespace hc;
 
 static Robot robot;
 static portMUX_TYPE lock = portMUX_INITIALIZER_UNLOCKED;
+static volatile bool resting = false, dustOn = true;
 
+#ifdef TEST_CHASSIS
+// ------------------------------------------------------------------ test chassis: two bus servos are the wheels, there is no head, waist or arm
+static ServoBus bus(servoWire());
+static WheelServos wheels(bus);
+static Calibration calibration;
+
+static void motorsOff() { wheels.off(); }
+static void bodyBegin() {
+    servoWireBegin();
+    bus.allOff();                                                       // first of all, so nothing moves
+    Serial.begin(115200);
+    pinMode(PIN_BOOT, INPUT_PULLUP);
+    calibrationLoad(calibration);
+}
+static void bodyRead(Inputs& in) {
+    static uint32_t quiet = 0;
+    if (resting) { if (quiet++ % 50 == 0) wheels.off(); return; }        // servos off while the robot rests
+    quiet = 0;
+    int32_t steps[2];
+    in.wheels = wheels.step(in.dt, steps);
+    in.countsLeft = steps[0]; in.countsRight = steps[1];
+}
+static void bodyWrite(const Outputs& out) { if (!robot.resting) wheels.drive(out.left, out.right); }
+static void bodySleep() { wheels.off(); delay(20); wheels.off(); }         // the switch wakes the board up again
+#else
 // ------------------------------------------------------------------ motors and servo
 constexpr int PWM_HZ = 20000, PWM_BITS = 10, PWM_MAX = (1 << PWM_BITS) - 1;
 constexpr int SERVO_CHANNEL = 4, FOOT_CHANNEL = 5, SERVO_BITS = 14;        // channels 4 to 6, 50 Hz
@@ -112,6 +139,36 @@ static int32_t encoderDelta(pcnt_unit_t unit, bool reversed) {
     return reversed ? -d : d;
 }
 
+static void bodyBegin() {
+    upperBegin();
+    motorsBegin();                                                      // first of all, so nothing moves
+    Serial.begin(115200);
+    pinMode(PIN_BOOT, INPUT_PULLUP); pinMode(PIN_CHARGE, INPUT);
+    analogSetPinAttenuation(PIN_CHARGE, ADC_11db);
+    encoderBegin(PCNT_UNIT_0, PIN_ENC_LEFT_A, PIN_ENC_LEFT_B);
+    encoderBegin(PCNT_UNIT_1, PIN_ENC_RIGHT_A, PIN_ENC_RIGHT_B);
+    for (int p : PIN_PIR) pinMode(p, INPUT_PULLDOWN);
+    pinMode(PIN_DUST_SLEEP, OUTPUT); digitalWrite(PIN_DUST_SLEEP, LOW);
+}
+static void bodyRead(Inputs& in) {
+    in.countsLeft = encoderDelta(PCNT_UNIT_0, LEFT_ENCODER_REVERSED);
+    in.countsRight = encoderDelta(PCNT_UNIT_1, RIGHT_ENCODER_REVERSED);
+    const float input = analogReadMilliVolts(PIN_CHARGE) * CHARGE_DIVIDER / 1000.f;
+    in.charging = input > CHARGE_VOLTS; in.touch = input > TOUCH_VOLTS;
+}
+static void bodyWrite(const Outputs& out) {
+    if (robot.resting) motorsOff();                                     // both inputs low: the drivers sleep
+    else { motorWrite(0, out.left, LEFT_MOTOR_REVERSED); motorWrite(2, out.right, RIGHT_MOTOR_REVERSED); }
+    servoWrite(out.headDeg);
+    feetWrite(out.footDeg, out.feetOn);
+    upperWrite(out.upper);
+}
+static void bodySleep() {
+    motorsOff(); digitalWrite(PIN_SERVOS_OFF, HIGH); ledcWrite(SERVO_CHANNEL, 0); feetWrite(0, false);
+    esp_sleep_enable_ext0_wakeup(gpio_num_t(PIN_CHARGE), 1);            // wake up when the charger is connected
+}
+#endif
+
 // ------------------------------------------------------------------ distance sensors and IMU, in their own task.
 // If the bus hangs, the readings grow old and robot.h stops the robot.
 struct Shared { uint16_t mm[3] = {0xFFFF, 0xFFFF, 0xFFFF}; uint32_t at[3] = {0, 0, 0}; bool imu = false; float tilt = 0, yaw = 0; uint16_t dust = NO_AIR; };
@@ -137,7 +194,14 @@ static uint16_t dustRead() {                                         // PMSA003I
     return b[0] == 0x42 && b[1] == 0x4D && sum == (b[30] << 8 | b[31]) ? uint16_t(b[12] << 8 | b[13]) : NO_AIR;
 }
 
-static volatile bool resting = false, dustOn = true;
+Readings readings() {
+    portENTER_CRITICAL(&lock); const Shared s = shared; portEXIT_CRITICAL(&lock);
+    Readings r;
+    for (int i = 0; i < 3; i++) { r.mm[i] = s.mm[i]; r.fresh[i] = s.at[i] != 0 && millis() - s.at[i] < 500; }
+    r.imu = s.imu; r.tilt = s.tilt; r.yaw = s.yaw;
+    r.battery = analogReadMilliVolts(PIN_BATTERY) * BATTERY_DIVIDER / 1000.f;
+    return r;
+}
 
 static void sensorTask(void*) {
     bool asleep = false;
@@ -218,12 +282,17 @@ struct CommandEvents : NimBLECharacteristicCallbacks {
     }
 };
 
-static void bluetoothBegin() {
+uint32_t pairingCode() {
     Preferences p;
     p.begin("robot", false);
-    passkey = p.getUInt("passkey", 0);
-    if (passkey == 0) { passkey = 100000 + esp_random() % 900000; p.putUInt("passkey", passkey); }   // every board makes its own
+    uint32_t k = p.getUInt("passkey", 0);
+    if (k == 0) { k = 100000 + esp_random() % 900000; p.putUInt("passkey", k); }                    // every board makes its own
     p.end();
+    return k;
+}
+
+static void bluetoothBegin() {
+    passkey = pairingCode();
     NimBLEDevice::init("House Caretaker");
     NimBLEDevice::setSecurityAuth(true, true, true);
     NimBLEDevice::setSecurityPasskey(passkey);
@@ -247,6 +316,9 @@ static void bluetoothBegin() {
 // Hold the BOOT button for five seconds: forget all phones and make a new code.
 static void bootButton() {
     static uint32_t since = 0;
+#ifdef TEST_CHASSIS
+    if (digitalRead(PIN_BOOT) == HIGH && since != 0 && millis() - since > 1000) { motorsOff(); setupAgain(); }      // one to five seconds: back to the setup page
+#endif
     if (digitalRead(PIN_BOOT) == HIGH) { since = 0; return; }
     if (since == 0) since = millis();
     if (millis() - since < 5000) return;
@@ -279,19 +351,18 @@ static void showLights() {
 
 // ------------------------------------------------------------------ main
 void setup() {
-    upperBegin();
-    motorsBegin();                                                      // first of all, so nothing moves
-    Serial.begin(115200);
-    pinMode(PIN_BOOT, INPUT_PULLUP); pinMode(PIN_CHARGE, INPUT);
-    analogSetPinAttenuation(PIN_BATTERY, ADC_11db); analogSetPinAttenuation(PIN_CHARGE, ADC_11db);
-    encoderBegin(PCNT_UNIT_0, PIN_ENC_LEFT_A, PIN_ENC_LEFT_B);
-    encoderBegin(PCNT_UNIT_1, PIN_ENC_RIGHT_A, PIN_ENC_RIGHT_B);
+    bodyBegin();
+    analogSetPinAttenuation(PIN_BATTERY, ADC_11db);
     leds.begin(); leds.setBrightness(80); leds.show();
     commands = xQueueCreate(16, sizeof(Command));
     xTaskCreatePinnedToCore(sensorTask, "sensors", 6144, nullptr, 3, nullptr, 0);
+#ifdef TEST_CHASSIS
+    dustOn = false;
+    if (setupWanted()) { listenBegin(); setupRun(bus, calibration, [](uint8_t r, uint8_t g, uint8_t b) { leds.fill(leds.Color(r, g, b)); leds.show(); }); }      // never comes back
+    robot.cfg = testChassis(calibration);
+    for (int i = 0; i < 2; i++) { wheels.reversed[i] = calibration.reversed[i]; wheels.backwards[i] = calibration.backwards[i]; }
+#endif
     bluetoothBegin();
-    for (int p : PIN_PIR) pinMode(p, INPUT_PULLDOWN);
-    pinMode(PIN_DUST_SLEEP, OUTPUT); digitalWrite(PIN_DUST_SLEEP, LOW);
     listenBegin();
     esp_task_wdt_init(1, true);                                         // a stuck control loop restarts the board
     esp_task_wdt_add(nullptr);
@@ -308,30 +379,22 @@ void loop() {
 
     Inputs in;
     const uint32_t us = micros(); in.dt = (us - lastUs) * 1e-6f; lastUs = us;
-    in.countsLeft = encoderDelta(PCNT_UNIT_0, LEFT_ENCODER_REVERSED);
-    in.countsRight = encoderDelta(PCNT_UNIT_1, RIGHT_ENCODER_REVERSED);
+    bodyRead(in);
     portENTER_CRITICAL(&lock); const Shared s = shared; portEXIT_CRITICAL(&lock);
     const uint32_t now = millis();
     Range* q[3] = {&in.front, &in.cliffLeft, &in.cliffRight};
     for (int i = 0; i < 3; i++) if (s.at[i] != 0) { q[i]->mm = s.mm[i]; q[i]->age = int32_t(now - s.at[i]) / 1000.f; }
     in.imu = s.imu; in.tiltDeg = s.tilt; in.yawRate = s.yaw;
     in.battery = analogReadMilliVolts(PIN_BATTERY) * BATTERY_DIVIDER / 1000.f;
-    const float input = analogReadMilliVolts(PIN_CHARGE) * CHARGE_DIVIDER / 1000.f;
-    in.charging = input > CHARGE_VOLTS; in.touch = input > TOUCH_VOLTS;
     in.linked = linked;
 
     const Outputs out = robot.step(in);
     if (out.powerOff) {                                                 // protect the empty battery
-        motorsOff(); digitalWrite(PIN_SERVOS_OFF, HIGH); leds.clear(); leds.show(); ledcWrite(SERVO_CHANNEL, 0); feetWrite(0, false);
-        esp_sleep_enable_ext0_wakeup(gpio_num_t(PIN_CHARGE), 1);        // wake up when the charger is connected
+        leds.clear(); leds.show(); bodySleep();
         esp_deep_sleep_start();
     }
     resting = robot.resting;
-    if (robot.resting) motorsOff();                                     // both inputs low: the drivers sleep
-    else { motorWrite(0, out.left, LEFT_MOTOR_REVERSED); motorWrite(2, out.right, RIGHT_MOTOR_REVERSED); }
-    servoWrite(out.headDeg);
-    feetWrite(out.footDeg, out.feetOn);
-    upperWrite(out.upper);
+    bodyWrite(out);
 
     // What the board notices. It works without the phone: lights at once, and the message waits until a phone is connected.
     static HeardEvent heard;
@@ -342,15 +405,22 @@ void loop() {
     static Around around;
     static uint16_t quiet = 0;
     quiet = out.left == 0.f && out.right == 0.f && !(robot.state.flags & UpperMoving) ? std::min<uint16_t>(quiet + 1, 1000) : 0;      // its own motors make noise and warmth
+#ifdef TEST_CHASSIS
+    int16_t moved = NO_BEARING;                                         // no movement sensors
+    (void)around;
+#else
     const bool warm[3] = {digitalRead(PIN_PIR[0]) == HIGH, digitalRead(PIN_PIR[1]) == HIGH, digitalRead(PIN_PIR[2]) == HIGH};
     int16_t moved = around.step(warm, quiet > 50, in.dt);
+#endif
     static Doorway doorway;
     static uint32_t frontAt = 0;
     if (!robot.resting) doorway.reset();
     else if (s.at[0] != frontAt) { frontAt = s.at[0]; if (doorway.feed(s.mm[0])) moved = 0; }
     Listened h = listenPoll();
+#ifndef TEST_CHASSIS
     dustOn = airClock.step(in.dt, air.rising(), h.kind == Heard::Alarm);
     digitalWrite(PIN_DUST_SLEEP, dustOn ? LOW : HIGH);
+#endif
     bool smoke = false;
     if (tick % 50 == 0 && airClock.valid()) {
         heard.dust = s.dust;
